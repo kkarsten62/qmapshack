@@ -1,4 +1,22 @@
 V1.XX.X
+[QMS-1339] Documentation: English and German complete text revision
+[QMS-1343] Garmin maps: marine charts with depths, lights and buoys, highway shields, POI addresses and symbols
+[QMS-1365] Documentation: replay the documentation shots in parallel
+[QMS-1372] macOS build scripts: disable broken Xcode build switch, add debug build switch
+[QMS-1381] Fix: A folder on a network share that does not respond blocks QMapShack
+[QMS-1384] Garmin maps: draw TYP line bitmaps as one band along the line
+[QMS-1386] QMapTool: export raster maps as Garmin IMG
+[QMS-1388] Fix: qmt_rgb2pct and qmt_map2img fail to build with MSVC
+[QMS-1390] qmt_map2img: map levels follow the map's resolution
+[QMS-1392] Garmin maps: clean up IMG rendering
+[QMS-1394] Fix: Bold text of checked menu entries is cut off
+[QMS-1396] Fix: MSVC warns about size_t conversions in qmt_map2img and qmt_map2jnx
+[QMS-1397] Fix: Map, tracks and scale bar disappear when the view reaches across the 180° meridian
+
+V1.22.0
+[QMS-1217] Documentation mode: take the manual's pictures from QMapShack itself
+[QMS-1218] Use QWebEngineView instead of QTextBrowser to render the offline help
+[QMS-1231] Fix: Overlay lines of Garmin maps, like cycle routes, are hidden at some zoom levels
 [QMS-1242] Fix: Qt's strings are translated for languages QMapShack is not translated to
 [QMS-1243] Fix: Windows build breaks when clang-format sorts the Win32 includes
 [QMS-1244] Document all command line options in the man pages
@@ -11,8 +29,25 @@ V1.XX.X
 [QMS-1278] More macOS build scripts maintenance
 [QMS-1280] Show surfaces and way types of tracks from OpenStreetMap data
 [QMS-1281] Support Mapsforge POI files of version 3 and 4
+[QMS-1284] Access Garmin MTP devices natively on macOS
+[QMS-1286] Fix: POIs stay missing after a failed read of a Mapsforge POI file
 [QMS-1289] Include standalone tool qms_surfacedb into QMapShack.app on macOS
 [QMS-1291] Fix: CMake problem with the dev version on Arch Linux
+[QMS-1293] Force color mode light or dark from command line
+[QMS-1295] Fix: Deleting a project in the Archive of a Garmin MTP device does not remove it from the device
+[QMS-1296] Fix: Crash when a MTP device is unplugged or QMapShack quits while the device's projects are loading
+[QMS-1297] Translate "surface" dialogs into German
+[QMS-1299] Fix: Compiler warnings due to "-framework IOkit" compiler option on macOS
+[QMS-1307] Fix: Cloning an item a second time when importing into a database fails with a duplicate key
+[QMS-1314] Fix: Surface database is "unusable": database is locked
+[QMS-1317] Offline help: generate it with Sphinx from Markdown pages in this repository
+[QMS-1319] Documentation images: marks on controls that survive retaking
+[QMS-1322] Documentation: a new quick start guide with images from the shot tool
+[QMS-1324] Watch the map, DEM, POI, Routino and surface database folders for new files
+[QMS-1330] Nicer help blocks and Quick Start in the offline help
+[QMS-1334] Fix: Coordinates show 60 seconds or 60 minutes instead of carrying over
+[QMS-1337] Complete the Spanish and Italian translation of the interface and the manual
+[QMS-1341] Garmin maps: readable street names along roads
 
 V1.21.1
 [QMS-1212] Update macOS build scripts

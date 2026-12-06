@@ -19,6 +19,7 @@
 
 #include "poi/CPoiFilePOI.h"
 
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -33,8 +34,11 @@
 #include "poi/IPoiFile.h"
 #include "poi/IPoiItem.h"
 
-CPoiFilePOI::CPoiFilePOI(const QString& filename, CPoiDraw* parent)
-    : IPoiFile(parent), filename(filename), loadTimer(new QTimer(this)) {
+CPoiFilePOI::CPoiFilePOI(const QString& filename, const QString& fileKey, CPoiDraw* parent)
+    : IPoiFile(parent),
+      filename(filename),
+      fileTag(QString("%1-%2").arg(QFileInfo(filename).completeBaseName(), fileKey.left(8))),
+      loadTimer(new QTimer(this)) {
   // Set true if the file could be opened and loaded successfully
   // If not set true, the system will take care to destroy this object
   isActivated = true;
@@ -135,62 +139,59 @@ void CPoiFilePOI::draw(IDrawContext::buffer_t& buf) {
   p.setBrush(Qt::white);
   p.setPen(Qt::NoPen);
 
-  // calculate maximum viewport
-  qreal xMin = qMin(buf.ref1.x(), buf.ref4.x());
-  qreal xMax = qMax(buf.ref2.x(), buf.ref3.x());
-  qreal yMin = qMin(buf.ref3.y(), buf.ref4.y());
-  qreal yMax = qMax(buf.ref1.y(), buf.ref2.y());
-
-  if (xMin < -180.0 * DEG_TO_RAD) {
-    xMin = -180 * DEG_TO_RAD;
-  }
-  if (xMax > 180.0 * DEG_TO_RAD) {
-    xMax = 180 * DEG_TO_RAD;
-  }
+  const QVector<QRectF> viewports = IDrawContext::viewports(buf);
 
   // draw POI
   QMutexLocker lock(&mutex);
   displayedPois.clear();
   QRectF freeSpaceRect(QPointF(), IPoiFile::iconSize() * 2);
   // Find POIs in view
+  bool canLoad = true;
   const QList<quint64>& keys = categoryActivated.keys();
   for (quint64 categoryID : keys) {
     if (categoryActivated[categoryID] != Qt::Checked) {
       continue;
     }
-    for (int minLonM10 = qFloor(xMin * RAD_TO_DEG * 10); minLonM10 < qCeil(xMax * RAD_TO_DEG * 10); minLonM10++) {
-      for (int minLatM10 = qFloor(yMin * RAD_TO_DEG * 10); minLatM10 < qCeil(yMax * RAD_TO_DEG * 10); minLatM10++) {
-        if (!loadedPoisByArea.contains(categoryID) || !loadedPoisByArea[categoryID].contains(minLonM10) ||
-            !loadedPoisByArea[categoryID][minLonM10].contains(minLatM10)) {
-          loadPOIsFromFile(categoryID, minLonM10, minLatM10, qCeil(xMax * RAD_TO_DEG * 10) - 1);
-        }
-        if (poi->needsRedraw()) {
-          return;
-        }
-        for (quint64 poiToDrawID : std::as_const(loadedPoisByArea[categoryID][minLonM10][minLatM10])) {
-          const CPoiItemPOI& poiToDraw = loadedPois[poiToDrawID];
-          QPointF pt = poiToDraw.getCoordinates();
-          poi->convertRad2Px(pt);
-
-          freeSpaceRect.moveCenter(pt);
-
-          bool foundIntersection = false;
-          for (poiGroup_t& poiGroup : displayedPois) {
-            if (poiGroup.iconLocation.intersects(freeSpaceRect)) {
-              foundIntersection = true;
-              poiGroup.pois.insert(poiToDrawID);
-              break;
-            }
+    for (const QRectF& viewport : viewports) {
+      const QRectF& area = withinBounds(viewport);
+      const qint32 westM10 = qFloor(area.left() * 10);
+      const qint32 eastM10 = qCeil(area.right() * 10);
+      const qint32 southM10 = qFloor(area.top() * 10);
+      const qint32 northM10 = qCeil(area.bottom() * 10);
+      for (qint32 minLonM10 = westM10; minLonM10 < eastM10; minLonM10++) {
+        for (qint32 minLatM10 = southM10; minLatM10 < northM10; minLatM10++) {
+          if (canLoad && !isLoaded(categoryID, minLonM10, minLatM10)) {
+            canLoad = loadPOIsFromFile(categoryID, minLonM10, minLatM10, eastM10 - 1);
           }
+          if (poi->needsRedraw()) {
+            return;
+          }
+          const QList<quint64>& poisToDraw = poisInSquare(categoryID, minLonM10, minLatM10);
+          for (quint64 poiToDrawID : poisToDraw) {
+            const CPoiItemPOI& poiToDraw = loadedPois[poiToDrawID];
+            QPointF pt = poiToDraw.getCoordinates();
+            poi->convertRad2Px(pt);
 
-          if (!foundIntersection) {
-            poiGroup_t poiGroup;
-            QRectF iconRect(QPointF(), IPoiFile::iconSize());
-            iconRect.moveCenter(pt);
-            poiGroup.iconLocation = iconRect;
-            poiGroup.iconCenter = poiToDraw.getCoordinates();
-            poiGroup.pois.insert(poiToDrawID);
-            displayedPois.append(poiGroup);
+            freeSpaceRect.moveCenter(pt);
+
+            bool foundIntersection = false;
+            for (poiGroup_t& poiGroup : displayedPois) {
+              if (poiGroup.iconLocation.intersects(freeSpaceRect)) {
+                foundIntersection = true;
+                poiGroup.pois.insert(poiToDrawID);
+                break;
+              }
+            }
+
+            if (!foundIntersection) {
+              poiGroup_t poiGroup;
+              QRectF iconRect(QPointF(), IPoiFile::iconSize());
+              iconRect.moveCenter(pt);
+              poiGroup.iconLocation = iconRect;
+              poiGroup.iconCenter = poiToDraw.getCoordinates();
+              poiGroup.pois.insert(poiToDrawID);
+              displayedPois.append(poiGroup);
+            }
           }
         }
       }
@@ -261,7 +262,9 @@ bool CPoiFilePOI::findPoiCloseBy(const QPoint& px, QSet<IPoiItem>& poiItems, QLi
   poiGroup_t poiGroup;
   if (getPoiGroupCloseBy(px, poiGroup)) {
     for (quint64 key : std::as_const(poiGroup.pois)) {
-      poiItems.insert(loadedPois[key].toPoi());
+      IPoiItem poi = loadedPois[key].toPoi();
+      poi.file = fileTag;
+      poiItems.insert(poi);
     }
     posPoiHighlight.append(poiGroup.iconCenter);
     return true;
@@ -277,27 +280,39 @@ void CPoiFilePOI::findPoisIn(const QRectF& degRect, QSet<IPoiItem>& pois, QList<
 
   // Treat highlighting and POIs seperately, as highlighting only applies to items in the current view
 
+  const qreal south = qMin(degRect.top(), degRect.bottom());
+  const qreal north = qMax(degRect.top(), degRect.bottom());
+  const QVector<QRectF> ranges = IDrawContext::splitAt180(
+      QRectF(QPointF(degRect.left(), south) * DEG_TO_RAD, QPointF(degRect.right(), north) * DEG_TO_RAD));
+
   // Find POIs
   QSet<quint64> copiedItems;  // Some Items may appear in multiple categories. We only want to copy those once.
+  bool canLoad = true;
   const QList<quint64>& keys = categoryActivated.keys();
   for (quint64 categoryID : keys) {
     if (categoryActivated[categoryID] != Qt::Checked) {
       continue;
     }
-    for (int minLonM10 = qFloor(degRect.left() * 10); minLonM10 <= qFloor(degRect.right() * 10); minLonM10++) {
-      for (int minLatM10 = qFloor(degRect.bottom() * 10); minLatM10 <= qFloor(degRect.top() * 10); minLatM10++) {
-        // Imagine the user moves the screen in an l-shape while updating the selection rectangle. It is possible that
-        // some tiles are not loaded then
-        if (!loadedPoisByArea.contains(categoryID) || !loadedPoisByArea[categoryID].contains(minLonM10) ||
-            !loadedPoisByArea[categoryID][minLonM10].contains(minLatM10)) {
-          loadPOIsFromFile(categoryID, minLonM10, minLatM10, qFloor(degRect.right() * 10));
-        }
-        for (quint64 poiFoundID : std::as_const(loadedPoisByArea[categoryID][minLonM10][minLatM10])) {
-          const CPoiItemPOI& poiItemFound = loadedPois[poiFoundID];
-          if (!copiedItems.contains(poiItemFound.getKey())) {
-            // Maybe look through the whole code of selecting items from a map to avoid this conversion
-            if (degRect.contains(poiItemFound.getCoordinates() * RAD_TO_DEG)) {
-              pois.insert(poiItemFound.toPoi());
+    for (const QRectF& range : ranges) {
+      const QRectF& area = withinBounds(range);
+      const qint32 westM10 = qFloor(area.left() * 10);
+      const qint32 eastM10 = qFloor(area.right() * 10);
+      const qint32 southM10 = qFloor(area.top() * 10);
+      const qint32 northM10 = qFloor(area.bottom() * 10);
+      for (qint32 minLonM10 = westM10; minLonM10 <= eastM10; minLonM10++) {
+        for (qint32 minLatM10 = southM10; minLatM10 <= northM10; minLatM10++) {
+          // Imagine the user moves the screen in an l-shape while updating the selection rectangle. It is possible
+          // that some tiles are not loaded then
+          if (canLoad && !isLoaded(categoryID, minLonM10, minLatM10)) {
+            canLoad = loadPOIsFromFile(categoryID, minLonM10, minLatM10, eastM10);
+          }
+          const QList<quint64>& poisFound = poisInSquare(categoryID, minLonM10, minLatM10);
+          for (quint64 poiFoundID : poisFound) {
+            const CPoiItemPOI& poiItemFound = loadedPois[poiFoundID];
+            if (!copiedItems.contains(poiItemFound.getKey()) && range.contains(poiItemFound.getCoordinates())) {
+              IPoiItem poi = poiItemFound.toPoi();
+              poi.file = fileTag;
+              pois.insert(poi);
               copiedItems.insert(poiItemFound.getKey());
             }
           }
@@ -308,8 +323,11 @@ void CPoiFilePOI::findPoisIn(const QRectF& degRect, QSet<IPoiItem>& pois, QList<
 
   // Find Highlights
   for (const poiGroup_t& poiGroup : std::as_const(displayedPois)) {
-    if (degRect.contains(poiGroup.iconCenter * RAD_TO_DEG)) {
-      posPoiHighlight.append(poiGroup.iconCenter);
+    for (const QRectF& range : ranges) {
+      if (range.contains(poiGroup.iconCenter)) {
+        posPoiHighlight.append(poiGroup.iconCenter);
+        break;
+      }
     }
   }
 }
@@ -395,6 +413,10 @@ void CPoiFilePOI::addTreeWidgetItems(QTreeWidget* widget) {
       categoryMap[categoryID] = new CPoiCategory(categoryName, categoryID, widget);
     }
   }
+
+  // an open connection would keep reading a file that was replaced since
+  query = QSqlQuery();
+  QSqlDatabase::removeDatabase(filename + "_widget");
 }
 
 void CPoiFilePOI::slotCheckedStateChanged(QTreeWidgetItem* item) {
@@ -451,12 +473,20 @@ bool CPoiFilePOI::getPoiGroupCloseBy(const QPoint& px, CPoiFilePOI::poiGroup_t& 
   return false;
 }
 
-void CPoiFilePOI::loadPOIsFromFile(quint64 categoryID, int minLonM10, int minLatM10, int maxLonM10) {
+QRectF CPoiFilePOI::withinBounds(const QRectF& rad) const {
+  const QRectF& bounds = bbox.normalized();
+  return QRectF(
+      QPointF(qMax(rad.left() * RAD_TO_DEG, bounds.left()), qMax(rad.top() * RAD_TO_DEG, bounds.top())),
+      QPointF(qMin(rad.right() * RAD_TO_DEG, bounds.right()), qMin(rad.bottom() * RAD_TO_DEG, bounds.bottom())));
+}
+
+bool CPoiFilePOI::loadPOIsFromFile(quint64 categoryID, qint32 minLonM10, qint32 minLatM10, qint32 maxLonM10) {
   QMutexLocker lock(&mutex);
 
   // check if query is within bounds
-  if (!bbox.intersects({minLonM10 / 10.0, minLatM10 / 10.0, 0.1, 0.1})) {
-    return;
+  // intersects() also lets through a square that reaches bbox.left only by rounding
+  if (!bbox.intersects({minLonM10 / 10.0, minLatM10 / 10.0, 0.1, 0.1}) || minLonM10 < qFloor(bbox.left() * 10)) {
+    return true;
   }
 
   // Open Database here so it is owned by the right thread
@@ -464,75 +494,118 @@ void CPoiFilePOI::loadPOIsFromFile(quint64 categoryID, int minLonM10, int minLat
     QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", filename);
     db.setDatabaseName(filename);
     if (!db.open()) {
-      qDebug() << "failed to open database" << db.lastError();
+      logUnreadable(db.lastError());
       isActivated = false;
-      return;
+      db = QSqlDatabase();
+      QSqlDatabase::removeDatabase(filename);
+      return false;
     }
   }
 
   QSqlDatabase db = QSqlDatabase::database(filename);
-  if (index == CPoiFilePOIQuery::Index::eLatLon) {
-    loadPoisInRow(db, minLonM10, maxLonM10, minLatM10);
-  } else {
-    loadPoisInSquare(db, categoryID, minLonM10, minLatM10);
-  }
+  const bool canLoad = (index == CPoiFilePOIQuery::Index::eLatLon)
+                           ? loadPoisInRow(db, minLonM10, maxLonM10, minLatM10)
+                           : loadPoisInSquare(db, categoryID, minLonM10, minLatM10);
   db = QSqlDatabase();
   // Close database, as this method is called from mutiple threads.
   QSqlDatabase::removeDatabase(filename);
+  return canLoad;
 }
 
-void CPoiFilePOI::loadPoisInSquare(const QSqlDatabase& db, quint64 categoryID, int minLonM10, int minLatM10) {
+bool CPoiFilePOI::loadPoisInSquare(const QSqlDatabase& db, quint64 categoryID, qint32 minLonM10, qint32 minLatM10) {
   QSqlQuery query(db);
-  query.prepare(CPoiFilePOIQuery::selectPoisInSquare());
-  CPoiFilePOIQuery::bindSquare(query, categoryID, minLonM10, minLatM10);
-  query.exec();
-  while (query.next()) {
-    addPoi(query, categoryID, minLonM10, minLatM10);
+  if (!prepareQuery(query, CPoiFilePOIQuery::selectPoisInSquare())) {
+    return false;
   }
+  // mark the square as loaded, even if it has no POIs
+  loadedPoisByArea[categoryID][minLonM10][minLatM10];
+  CPoiFilePOIQuery::bindSquare(query, categoryID, minLonM10, minLatM10);
+  if (query.exec()) {
+    while (query.next()) {
+      addPoi(query, categoryID, minLonM10, minLatM10);
+    }
+  }
+  logReadError(query);
+  return true;
 }
 
-void CPoiFilePOI::loadPoisInRow(const QSqlDatabase& db, int minLonM10, int maxLonM10, int minLatM10) {
+bool CPoiFilePOI::loadPoisInRow(const QSqlDatabase& db, qint32 minLonM10, qint32 maxLonM10, qint32 minLatM10) {
   // A query costs about the same for one square as for a whole row, and for one category as for several.
   // So load the row segment in view for all checked categories that miss its first square.
-  const int firstLonM10 = qMax(minLonM10, qFloor(bbox.left() * 10));
-  const int lastLonM10 = qMax(firstLonM10, qMin(maxLonM10, qFloor(bbox.right() * 10)));
+  const qint32 firstLonM10 = qMax(minLonM10, qFloor(bbox.left() * 10));
+  const qint32 lastLonM10 = qMax(firstLonM10, qMin(maxLonM10, qFloor(bbox.right() * 10)));
 
   QList<quint64> categories;
-  QSet<QPair<quint64, int>> squaresToLoad;
+  QSet<QPair<quint64, qint32>> squaresToLoad;
   const QList<quint64>& keys = categoryActivated.keys();
   for (quint64 categoryID : keys) {
     if (categoryActivated[categoryID] != Qt::Checked || isLoaded(categoryID, firstLonM10, minLatM10)) {
       continue;
     }
     categories << categoryID;
-    for (int lonM10 = firstLonM10; lonM10 <= lastLonM10; lonM10++) {
+    for (qint32 lonM10 = firstLonM10; lonM10 <= lastLonM10; lonM10++) {
       if (!isLoaded(categoryID, lonM10, minLatM10)) {
-        // mark the square as loaded, even if it has no POIs
-        loadedPoisByArea[categoryID][lonM10][minLatM10];
         squaresToLoad.insert({categoryID, lonM10});
       }
     }
   }
   if (categories.isEmpty()) {
-    return;
+    return true;
   }
 
   QSqlQuery query(db);
-  query.prepare(CPoiFilePOIQuery::selectPoisInRow(categories.size()));
+  if (!prepareQuery(query, CPoiFilePOIQuery::selectPoisInRow(categories.size()))) {
+    return false;
+  }
+  for (const QPair<quint64, qint32>& square : std::as_const(squaresToLoad)) {
+    // mark the square as loaded, even if it has no POIs
+    loadedPoisByArea[square.first][square.second][minLatM10];
+  }
   CPoiFilePOIQuery::bindRow(query, categories, firstLonM10, lastLonM10, minLatM10);
-  query.exec();
-  while (query.next()) {
-    const quint64 categoryID = query.value(CPoiFilePOIQuery::eSqlColumnPoiCategory).toULongLong();
-    const qreal lon = query.value(CPoiFilePOIQuery::eSqlColumnPoiLon).toDouble();
-    const int lonM10 = qBound(firstLonM10, qFloor(lon * 10), lastLonM10);
-    // skip squares that were loaded before for this category
-    if (squaresToLoad.contains({categoryID, lonM10})) {
-      addPoi(query, categoryID, lonM10, minLatM10);
+  if (query.exec()) {
+    while (query.next()) {
+      const quint64 categoryID = query.value(CPoiFilePOIQuery::eSqlColumnPoiCategory).toULongLong();
+      const qreal lon = query.value(CPoiFilePOIQuery::eSqlColumnPoiLon).toDouble();
+      const qint32 lonM10 = qBound(firstLonM10, qFloor(lon * 10), lastLonM10);
+      // skip squares that were loaded before for this category
+      if (squaresToLoad.contains({categoryID, lonM10})) {
+        addPoi(query, categoryID, lonM10, minLatM10);
+      }
     }
+  }
+  logReadError(query);
+  return true;
+}
+
+bool CPoiFilePOI::prepareQuery(QSqlQuery& query, const QString& sql) {
+  // Check it here: exec() replaces the error of a failed prepare() by "Parameter count mismatch"
+  if (!query.prepare(sql)) {
+    logUnreadable(query.lastError());
+    return false;
+  }
+  lastUnreadableError.clear();
+  return true;
+}
+
+void CPoiFilePOI::logUnreadable(const QSqlError& error) {
+  if (error.text() != lastUnreadableError) {
+    lastUnreadableError = error.text();
+    qWarning().noquote() << "Cannot read the POI file" << filename << ":" << lastUnreadableError
+                         << "- trying again when the map is drawn the next time.";
   }
 }
 
-bool CPoiFilePOI::isLoaded(quint64 categoryID, int minLonM10, int minLatM10) const {
+void CPoiFilePOI::logReadError(const QSqlQuery& query) {
+  // next() ends on an error as on the last row
+  const QSqlError& error = query.lastError();
+  if (error.isValid() && error.text() != lastReadError) {
+    lastReadError = error.text();
+    qWarning().noquote() << "Some POIs of" << filename << "are missing:" << lastReadError
+                         << "- the file may be damaged, try a new copy.";
+  }
+}
+
+bool CPoiFilePOI::isLoaded(quint64 categoryID, qint32 minLonM10, qint32 minLatM10) const {
   const auto category = loadedPoisByArea.constFind(categoryID);
   if (category == loadedPoisByArea.constEnd()) {
     return false;
@@ -541,7 +614,11 @@ bool CPoiFilePOI::isLoaded(quint64 categoryID, int minLonM10, int minLatM10) con
   return column != category->constEnd() && column->contains(minLatM10);
 }
 
-void CPoiFilePOI::addPoi(const QSqlQuery& query, quint64 categoryID, int minLonM10, int minLatM10) {
+QList<quint64> CPoiFilePOI::poisInSquare(quint64 categoryID, qint32 minLonM10, qint32 minLatM10) const {
+  return loadedPoisByArea.value(categoryID).value(minLonM10).value(minLatM10);
+}
+
+void CPoiFilePOI::addPoi(const QSqlQuery& query, quint64 categoryID, qint32 minLonM10, qint32 minLatM10) {
   const quint64 key = query.value(CPoiFilePOIQuery::eSqlColumnPoiId).toULongLong();
   const qreal lon = query.value(CPoiFilePOIQuery::eSqlColumnPoiLon).toDouble();
   const qreal lat = query.value(CPoiFilePOIQuery::eSqlColumnPoiLat).toDouble();

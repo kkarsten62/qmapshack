@@ -137,6 +137,7 @@ rem section 2.4) Copy QMapShack Files
 copy %QMSI_BUILD_PATH%\bin\Release\qmapshack.exe
 copy %QMSI_BUILD_PATH%\bin\Release\qmaptool.exe
 copy %QMSI_BUILD_PATH%\bin\Release\qmt_map2jnx.exe
+copy %QMSI_BUILD_PATH%\bin\Release\qmt_map2img.exe
 copy %QMSI_BUILD_PATH%\bin\Release\qmt_rgb2pct.exe
 copy %QMSI_BUILD_PATH%\src\qmapshack\*.qm translations
 copy %QMSI_BUILD_PATH%\src\qmaptool\*.qm translations
@@ -146,7 +147,7 @@ rem section 2.4.1) Copy the documentation files
 mkdir doc
 cd doc
 mkdir HTML
-copy ..\..\..\src\qmapshack\doc\QMSHelp.* HTML
+xcopy ..\..\..\doc\html HTML\qms /s /i
 copy ..\..\..\src\qmaptool\doc\QMTHelp.* HTML
 cd ..
 

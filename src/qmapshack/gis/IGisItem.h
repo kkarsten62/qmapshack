@@ -518,6 +518,20 @@ class IGisItem : public IWksItem {
   const QString getRatingKeywordInfo() const;
 
  protected:
+  /**
+     @brief West and east [°] of the longitude range a line covers, each point within ±180° of its predecessor as drawn
+     @note  West is within ±180°, east may pass 180°; a line covering 360° or more gives -180° and 180°
+     @param lons          the longitudes [°] within ±180°, in the order of the line
+     @param west          set to the west end, unchanged if lons is empty
+     @param east          set to the east end, unchanged if lons is empty
+   */
+  static void lonRange(const QVector<qreal>& lons, qreal& west, qreal& east);
+  /**
+     @brief Whether an area holds a point
+     @param area   [°]; east may pass 180°
+     @param point  [°] within ±180°
+   */
+  static bool areaContains(const QRectF& area, QPointF point);
   /// set icon of QTreeWidgetItem
   virtual void setSymbol() = 0;
   /// read waypoint data from an XML snippet
@@ -526,6 +540,8 @@ class IGisItem : public IWksItem {
   void writeWpt(QDomElement& xml, const wpt_t& wpt, bool strictGpx11);
   /// generate a unique key from item's data
   virtual void genKey() const;
+  /// give a clone a random key, as its content repeats that of every other clone of the same item
+  void genCloneKey();
   /// setup the history structure right after the creation of the item
   void setupHistory();
   /// update current history entry (e.g. to save the flags)

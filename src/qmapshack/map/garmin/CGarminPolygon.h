@@ -35,6 +35,8 @@ struct subdiv_desc_t;
 struct sign_info_t;
 
 class CGarminPolygon {
+  Q_DECLARE_TR_FUNCTIONS(CGarminPolygon)
+
  public:
   CGarminPolygon() = default;
 
@@ -43,11 +45,27 @@ class CGarminPolygon {
   quint32 decode2(qint32 iCenterLon, qint32 iCenterLat, quint32 shift, bool line, const quint8* pData,
                   const quint8* pEnd);
 
+  /** The first label as drawn on the map, a contour's height converted from feet. */
   QString getLabelText() const;
+  /** The first label without prefix and suffix, as drawn zoomed out; a contour's height. */
+  QString getShortText() const;
+  /** All labels, as listed in the map's info: a road can have up to 4. A marine line adds its depth or height. */
+  QString getInfoText() const;
+  /**
+     @brief getInfoText() without the labels another one or @p shown already holds as whole words.
+     @param shown  labels already in the tooltip; receives this line's labels
+     @return the text; empty if every label is shown already and there is no marine text
+   */
+  QString getInfoText(QStringList& shown) const;
+  /** @p texts without those another of them or one of @p shown holds as whole words; the first of equal ones stays. */
+  static QStringList withoutRepeats(const QStringList& texts, const QStringList& shown);
+  /** Depth or height of a marine line (@p line) or area from its extra data, "Depth: 10 m"; empty if none. */
+  QString getMarineText(bool line) const;
 
   bool hasLabel() const { return !labels.isEmpty(); }
 
   quint32 type = 0;
+  quint16 family = 0; /**< map family of the object's tile, from the MPS map list; 0 if unknown */
   /// direction of line (polyline, only)
   bool direction = false;
   /// the label offset
@@ -71,6 +89,9 @@ class CGarminPolygon {
   quint32 id = 0;
 
   QStringList labels;
+
+  /** Extra data of an extended line or polygon, see CGarminMarine; empty if none. */
+  QByteArray extra;
 
   static quint32 cnt;
   static qint32 maxVecSize;

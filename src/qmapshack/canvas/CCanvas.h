@@ -53,6 +53,7 @@ class QTimer;
 class QMovie;
 class QLabel;
 class QTextBrowser;
+class CMapInfoBox;
 class IPlot;
 struct SGisLine;
 struct IPoiItem;
@@ -74,6 +75,8 @@ class CCanvas : public QWidget {
   void setupGrid();
   void convertGridPos2Str(const QPointF& pos, QString& str, bool simple);
   void convertRad2Px(QPointF& pos) const;
+  /** @brief A shape [rad] to pixels: the points keep their longitude distance, also across 180° */
+  void convertRad2PxShape(QPolygonF& shape) const;
   void convertPx2Rad(QPointF& pos) const;
 
   void setupBackgroundColor();
@@ -91,7 +94,8 @@ class CCanvas : public QWidget {
   const QString& getName() const { return _name; }
   void setName(const QString& newName);
 
-  qreal getElevationAt(const QPointF& pos, bool checkScale) const;
+  /// @p wait: see CDemDraw::getElevationAt()
+  qreal getElevationAt(const QPointF& pos, bool checkScale, bool wait = true) const;
   void getElevationAt(const QPolygonF& pos, QPolygonF& ele) const;
   void getElevationAt(SGisLine& line) const;
 
@@ -102,6 +106,10 @@ class CCanvas : public QWidget {
   void moveMap(const QPointF& delta);
   void zoomTo(const QRectF& rect);
   void zoom(int index);
+  /** @return the zoom level zoom(int) takes */
+  int getZoomIndex() const;
+  /** @return the point the canvas is centred on [rad] */
+  const QPointF& getPosFocus() const { return posFocus; }
   void displayInfo(const QPoint& px);
   /// The POIs can be clustered together, so the icon is not necessarily displayed where the POI is.
   ///  Thus the location where to draw the highlight is separately given
@@ -181,6 +189,12 @@ class CCanvas : public QWidget {
   bool findPolylineCloseBy(const QPointF& pt1, const QPointF& pt2, qint32 threshold, QPolygonF& polyline);
 
   void print(QPainter& p, const QRectF& area, const QPointF& focus, bool printScale = true);
+
+  /** @return false while a layer draws or has work outstanding, or a map waits for tiles */
+  bool isDrawComplete() const;
+
+  /** @return tiles the active maps drew as a hole; call after isDrawComplete(), or it blocks */
+  qint32 failedTiles() const;
 
   /**
      @brief Set a single map file to be shown on the canvas
@@ -326,6 +340,8 @@ class CCanvas : public QWidget {
   QTimer* timerToolTip;
   /// the position of the tool tip
   QPoint posToolTip;
+  /// shows the map's and POIs' info at posToolTip
+  CMapInfoBox* mapInfoBox;
 
   /// load indicator for maps
   QMovie* loadIndicator1;

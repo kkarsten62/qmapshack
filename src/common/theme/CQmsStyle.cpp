@@ -19,9 +19,12 @@
 #include "theme/CQmsStyle.h"
 
 #include <QApplication>
+#include <QFontMetrics>
+#include <QFontMetricsF>
 #include <QPainter>
 #include <QStyleFactory>
 #include <QStyleOptionMenuItem>
+#include <QtMath>
 
 namespace {
 constexpr qint32 kButtonBorderWidth = 2;
@@ -42,14 +45,49 @@ constexpr qint32 kMenuTintAlpha = 90;
 QPalette::ColorGroup cueColorGroup(const QStyleOption* option) {
   return (option->state & QStyle::State_Enabled) ? QPalette::Active : QPalette::Disabled;
 }
+
+/**
+ * @brief Width @p text gains when drawn in the bold variant of @p font.
+ *
+ * @param font font the text is measured in
+ * @param text text to measure
+ * @return additional width in pixels, rounded up
+ */
+qint32 boldExtraWidth(const QFont& font, const QString& text) {
+  if (text.isEmpty()) {
+    return 0;
+  }
+  QFont bold(font);
+  bold.setBold(true);
+  return qCeil(QFontMetricsF(bold).horizontalAdvance(text) - QFontMetricsF(font).horizontalAdvance(text));
+}
+
+/** @brief Label part of a menu item's text, in front of the tab. */
+QString menuLabel(const QStyleOptionMenuItem* item) { return item->text.section(u'\t', 0, 0); }
+
+/** @brief Shortcut part of a menu item's text, behind the tab. */
+QString menuShortcut(const QStyleOptionMenuItem* item) { return item->text.section(u'\t', 1); }
 }  // namespace
 
 CQmsStyle::CQmsStyle(QStyle* base) : QProxyStyle(base) {}
+
+bool CQmsStyle::pinnedHints = false;
 
 void CQmsStyle::install() {
   // Re-create the active style by name: setStyle() deletes the style it replaces, so the running
   // one cannot be handed over as the base. Doing it this way keeps the user's -style choice.
   QApplication::setStyle(new CQmsStyle(QStyleFactory::create(QApplication::style()->objectName())));
+}
+
+void CQmsStyle::pinThemeIndependentHints() { pinnedHints = true; }
+
+int CQmsStyle::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+                         QStyleHintReturn* returnData) const {
+  // A desktop theme says yes, the offscreen platform has no theme.
+  if (pinnedHints && SH_DialogButtonBox_ButtonsHaveIcons == hint) {
+    return 0;
+  }
+  return QProxyStyle::styleHint(hint, option, widget, returnData);
 }
 
 void CQmsStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
@@ -95,6 +133,7 @@ void CQmsStyle::drawControl(ControlElement element, const QStyleOption* option, 
   // Weight, not only colour, carries the state - the same rule the icons follow.
   QStyleOptionMenuItem bolder(*item);
   bolder.font.setBold(true);
+  bolder.fontMetrics = QFontMetrics(bolder.font);
   QProxyStyle::drawControl(element, &bolder, painter, widget);
 
   QRect bar = item->rect;
@@ -102,4 +141,19 @@ void CQmsStyle::drawControl(ControlElement element, const QStyleOption* option, 
   painter->fillRect(bar, highlight);
 
   painter->restore();
+}
+
+QSize CQmsStyle::sizeFromContents(ContentsType type, const QStyleOption* option, const QSize& size,
+                                  const QWidget* widget) const {
+  QSize result = QProxyStyle::sizeFromContents(type, option, size, widget);
+
+  const QStyleOptionMenuItem* item = qstyleoption_cast<const QStyleOptionMenuItem*>(option);
+  if (type != CT_MenuItem || item == nullptr || item->checkType == QStyleOptionMenuItem::NotCheckable) {
+    return result;
+  }
+
+  // QMenu measures in the normal font, drawControl() paints a checked item bold. Every checkable item gets the room,
+  // so toggling one leaves an open menu's width alone.
+  result.rwidth() += boldExtraWidth(item->font, menuLabel(item)) + boldExtraWidth(item->font, menuShortcut(item));
+  return result;
 }

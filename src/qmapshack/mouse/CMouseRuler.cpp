@@ -30,6 +30,7 @@
 #include "gis/rte/CGisItemRte.h"
 #include "gis/trk/CGisItemTrk.h"
 #include "gis/wpt/CGisItemWpt.h"
+#include "helpers/CClock.h"
 #include "helpers/CDraw.h"
 #include "mouse/CScrOptRuler.h"
 
@@ -155,7 +156,7 @@ void CMouseRuler::slotToWpt() {
       first = false;
     }
     qreal ele = canvas->getElevationAt(pt, false);
-    CGisItemWpt* wpt = new CGisItemWpt(pt * RAD_TO_DEG, ele, QDateTime::currentDateTimeUtc(), name, icon, project);
+    CGisItemWpt* wpt = new CGisItemWpt(pt * RAD_TO_DEG, ele, CClock::nowUtc(), name, icon, project);
     wpt->updateDecoration(CGisItemWpt::eMarkChanged, CGisItemWpt::eMarkNone);
   }
 }
@@ -293,11 +294,11 @@ void CMouseRuler::updateStatus(const QPolygonF& line) {
 
     msg += "<td align=right>" + val + unit + "</td>";
 
-    qreal ele1 = qRound(canvas->getElevationAt(pt1, false));
-    qreal ele2 = qRound(canvas->getElevationAt(pt2, false));
+    const qreal ele1 = canvas->getElevationAt(pt1, false, false);
+    const qreal ele2 = canvas->getElevationAt(pt2, false, false);
 
     if ((ele1 != NOFLOAT) && (ele2 != NOFLOAT)) {
-      int delta = ele2 - ele1;
+      int delta = qRound(ele2) - qRound(ele1);
 
       IUnit::self().meter2elevation(qAbs(delta), val, unit);
       if (delta >= 0) {
@@ -311,7 +312,8 @@ void CMouseRuler::updateStatus(const QPolygonF& line) {
       IUnit::self().slope2string(slope, val, unit);
       msg += QString("<td align=right>%1%2</td>").arg(val, unit);
     } else {
-      msg += "<td></td><td></td>";
+      // ascent, descent, slope
+      msg += "<td></td><td></td><td></td>";
     }
 
     val = QString::asprintf("%1.1f", (a1 < 0) ? (a1 + 360) : a1);
@@ -385,8 +387,8 @@ void CMouseRuler::draw(QPainter& p, CCanvas::redraw_e needsRedraw, const QRect& 
       meter2whatever(d, val, unit);
       QString str = val + unit;
 
-      qreal ele1 = canvas->getElevationAt(pt1, false);
-      qreal ele2 = canvas->getElevationAt(pt2, false);
+      qreal ele1 = canvas->getElevationAt(pt1, false, false);
+      qreal ele2 = canvas->getElevationAt(pt2, false, false);
 
       if ((ele1 != NOFLOAT) && (ele2 != NOFLOAT) && scrOptRuler->toolShowAscent->isChecked()) {
         int delta = qRound(ele2 - ele1);

@@ -34,6 +34,7 @@
 #include "gis/rte/CDetailsRte.h"
 #include "gis/rte/CScrOptRte.h"
 #include "gis/trk/CGisItemTrk.h"
+#include "helpers/CClock.h"
 #include "helpers/CDraw.h"
 #include "helpers/CWptIconManager.h"
 #include "units/IUnit.h"
@@ -59,7 +60,7 @@ CGisItemRte::CGisItemRte(const CGisItemRte& parentRte, IGisProject* project, int
 
   if (clone) {
     rte.name += tr("_Clone");
-    key.clear();
+    genCloneKey();
     history.events.clear();
   }
 
@@ -183,10 +184,10 @@ void CGisItemRte::deriveSecondaryData() {
   qreal east = -180;
   qreal south = 90;
   qreal west = 180;
+  QVector<qreal> lons;
 
   for (rtept_t& rtept : rte.pts) {
-    west = qMin(west, rtept.lon);
-    east = qMax(east, rtept.lon);
+    lons << rtept.lon;
     south = qMin(south, rtept.lat);
     north = qMax(north, rtept.lat);
 
@@ -195,8 +196,7 @@ void CGisItemRte::deriveSecondaryData() {
     rtept.fakeSubpt.ele = NOINT;
 
     for (subpt_t& subpt : rtept.subpts) {
-      west = qMin(west, subpt.lon);
-      east = qMax(east, subpt.lon);
+      lons << subpt.lon;
       south = qMin(south, subpt.lat);
       north = qMax(north, subpt.lat);
 
@@ -226,6 +226,7 @@ void CGisItemRte::deriveSecondaryData() {
     }
   }
 
+  lonRange(lons, west, east);
   boundingRect = QRectF(QPointF(west * DEG_TO_RAD, north * DEG_TO_RAD), QPointF(east * DEG_TO_RAD, south * DEG_TO_RAD));
 }
 
@@ -459,27 +460,27 @@ void CGisItemRte::drawItem(QPainter& p, const QPolygonF& viewport, QList<QRectF>
   QVector<QPixmap> icons;
   QVector<QPointF> focus;
 
+  QVector<qsizetype> idxRtept;
   for (const rtept_t& rtept : std::as_const(rte.pts)) {
-    QPointF pt(rtept.lon * DEG_TO_RAD, rtept.lat * DEG_TO_RAD);
-
-    gis->convertRad2Px(pt);
-
-    line << pt;
+    idxRtept << line.size();
+    line << QPointF(rtept.lon * DEG_TO_RAD, rtept.lat * DEG_TO_RAD);
     points << 1;
     icons << rtept.icon;
     focus << rtept.focus;
 
-    blockedAreas << QRectF(pt - rtept.focus, rtept.icon.size());
     for (const subpt_t& subpt : rtept.subpts) {
-      QPointF pt(subpt.lon * DEG_TO_RAD, subpt.lat * DEG_TO_RAD);
-      gis->convertRad2Px(pt);
-      line << pt;
+      line << QPointF(subpt.lon * DEG_TO_RAD, subpt.lat * DEG_TO_RAD);
       if (subpt.type != subpt_t::eTypeNone) {
         points << 2;
       } else {
         points << 0;
       }
     }
+  }
+  // one line: a segment across 180° takes the short way
+  gis->convertRad2Px(line);
+  for (qsizetype i = 0; i < idxRtept.size(); ++i) {
+    blockedAreas << QRectF(line[idxRtept[i]] - focus[i], icons[i].size());
   }
 
   p.setPen(penBackground);
@@ -776,7 +777,7 @@ void CGisItemRte::setResultFromRoutino(Routino_Output* route, const QString& opt
   qint32 idxRtept = -1;
   rtept_t* rtept = nullptr;
 
-  QDateTime time = QDateTime::currentDateTimeUtc();
+  QDateTime time = CClock::nowUtc();
 
   Routino_Output* next = route;
   while (next) {
@@ -826,7 +827,7 @@ void CGisItemRte::setResultFromRoutino(Routino_Output* route, const QString& opt
     next = next->next;
   }
 
-  rte.lastRoutedTime = QDateTime::currentDateTimeUtc();
+  rte.lastRoutedTime = CClock::nowUtc();
   rte.lastRoutedWith = "Routino, " + options;
 
   deriveSecondaryData();
@@ -887,7 +888,7 @@ void CGisItemRte::setResultFromBRouter(const QDomDocument& xml, const QString& o
   if (!xmlLeg.isNull()) {
     const QDomNodeList& xmlManeuvers = xmlLeg.elementsByTagName("rtept");
     const qint32 M = xmlManeuvers.size();
-    const QDateTime& time = QDateTime::currentDateTimeUtc();
+    const QDateTime& time = CClock::nowUtc();
     int prevIdx = -1;
     QString valDist, unitDist;
     QString valTime, unitTime;
@@ -1015,7 +1016,7 @@ void CGisItemRte::setResultFromBRouter(const QDomDocument& xml, const QString& o
   rtept.fakeSubpt.lat = rtept.lat;
   rtept.fakeSubpt.ele = rtept.ele;
 
-  rte.lastRoutedTime = QDateTime::currentDateTimeUtc();
+  rte.lastRoutedTime = CClock::nowUtc();
   rte.lastRoutedWith = QString("BRouter %1").arg(options);
 
   deriveSecondaryData();

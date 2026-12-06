@@ -58,14 +58,49 @@ class IGarminStrTbl : public QObject {
    */
   void get(CFileExt& file, quint32 offset, type_e t, QStringList& info);
 
+  /**
+     @brief The label as shown zoomed in, as BaseCamp does: shield codes 0x01-0x06 dropped, 0x1b/0x1c (prefix/suffix
+            without blank) dropped, 0x1e/0x1f (prefix/suffix replacing a blank) shown as a blank, nothing from 0x1d on.
+   */
+  static QString displayText(const QString& label);
+  /**
+     @brief The highway shield a label starts with, as mkgmap's highway-symbol writes it.
+
+     @return 0x01 interstate, 0x02 shield, 0x03 round, 0x04 hbox, 0x05 box, 0x06 oval, 0 none
+   */
+  static quint8 shieldCode(const QString& label);
+  /**
+     @brief The label as BaseCamp shows it zoomed out: only the part between prefix (0x1b/0x1e) and suffix (0x1c/0x1f)
+            marker, "Rue de la Concorde" as "Concorde". A label without markers stays whole.
+   */
+  static QString shortText(const QString& label);
+  /** displayText() of each label, joined by a blank. */
+  static QString displayText(const QStringList& labels);
+
+  /**
+     @brief Split a point's label at its first 0x1f into the name and a height in feet.
+
+     @param label  the label as decoded
+     @param name   receives displayText() of the part before 0x1f
+     @param feet   receives the height
+     @return false if the part after 0x1f is not a number
+   */
+  static bool splitHeight(const QString& label, QString& name, qreal& feet);
+
+  /** @p text in the map's code page, UTF-8 without one; no separators expected. */
+  QString decodeText(const QByteArray& text) const;
+
  protected:
   /// Decode the label(s) at @p offset straight from the file (the cache-miss path).
   virtual void decode(CFileExt& file, quint32 offset, type_e t, QStringList& info) = 0;
 
   void readFile(CFileExt& file, quint32 offset, quint32 size, QByteArray& data);
   quint32 calcOffset(CFileExt& file, const quint32 offset, type_e t);
+  /** The LBL offsets of a road's labels in its NET1 record, at most 4. */
+  QList<quint32> netLabels(CFileExt& file, quint32 offset);
 
-  QString processLabel(const char* buffer, unsigned lastSeperator);
+  /** Decode @p buffer with the map's code page; the separators 0x1b-0x1f and shield codes 0x01-0x06 stay. */
+  QString processLabel(const char* buffer);
 
   quint32 offsetLBL1 = 0;
   quint32 sizeLBL1 = 0;

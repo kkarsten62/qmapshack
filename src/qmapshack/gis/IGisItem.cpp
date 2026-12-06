@@ -19,9 +19,11 @@
 
 #include "gis/IGisItem.h"
 
+#include <QUuid>
 #include <QtSql>
 #include <QtWidgets>
 #include <QtXml>
+#include <cmath>
 
 #include "CMainWindow.h"
 #include "canvas/CCanvas.h"
@@ -36,6 +38,7 @@
 #include "gis/rte/CGisItemRte.h"
 #include "gis/trk/CGisItemTrk.h"
 #include "gis/wpt/CGisItemWpt.h"
+#include "helpers/CClock.h"
 #include "helpers/CSettings.h"
 #include "misc.h"
 #include "units/IUnit.h"
@@ -170,6 +173,8 @@ QMenu* IGisItem::getColorMenu(const QString& title, QObject* obj, const char* sl
     pixmap.fill(IGisItem::colorMap[i].color);
     action = menu->addAction(QIcon(pixmap), IGisItem::colorMap[i].label);
     action->setProperty("colorIdx", i);
+    // The GPX colour name; the label is translated.
+    action->setObjectName("actionColor_" + IGisItem::colorMap[i].name);
 
     if (obj != nullptr) {
       QAction::connect(action, SIGNAL(triggered(bool)), obj, slot);
@@ -199,6 +204,11 @@ void IGisItem::genKey() const {
       key.project = project->getKey();
     }
   }
+}
+
+void IGisItem::genCloneKey() {
+  key.clear();
+  key.item = QUuid::createUuid().toString(QUuid::Id128);
 }
 
 void IGisItem::loadFromDb(quint64 id, QSqlDatabase& db) {
@@ -311,7 +321,7 @@ void IGisItem::changed(const QString& what, const QString& icon) {
   // append history by new entry
   history.events << history_event_t();
   history_event_t& event = history.events.last();
-  event.time = QDateTime::currentDateTimeUtc();
+  event.time = CClock::nowUtc();
   event.comment = what;
   event.icon = icon;
   event.who = CMainWindow::getUser();
@@ -361,7 +371,7 @@ void IGisItem::setupHistory() {
   if (history.events.isEmpty()) {
     history.events << history_event_t();
     history_event_t& event = history.events.last();
-    event.time = QDateTime::currentDateTimeUtc();
+    event.time = CClock::nowUtc();
     event.comment = tr("Initial version.");
     event.icon = "://icons/Start.svgt";
   }
@@ -749,6 +759,31 @@ const bool IGisItem::isVisible() const {
   return project->isVisible();
 }
 
+void IGisItem::lonRange(const QVector<qreal>& lons, qreal& west, qreal& east) {
+  if (lons.isEmpty()) {
+    return;
+  }
+
+  qreal lon = lons.first();
+  qreal lonMin = lon;
+  qreal lonMax = lon;
+  for (qsizetype i = 1; i < lons.size(); ++i) {
+    lon += std::remainder(lons[i] - lon, 360.0);
+    lonMin = qMin(lonMin, lon);
+    lonMax = qMax(lonMax, lon);
+  }
+
+  if (lonMax - lonMin >= 360) {
+    west = -180;
+    east = 180;
+    return;
+  }
+
+  const qreal shift = 360 * std::floor((lonMin + 180) / 360);
+  west = lonMin - shift;
+  east = lonMax - shift;
+}
+
 bool IGisItem::isVisible(const QRectF& rect, const QPolygonF& viewport, CGisDraw* gis) {
   QPolygonF tmp1;
   tmp1 << rect.topLeft();
@@ -756,22 +791,30 @@ bool IGisItem::isVisible(const QRectF& rect, const QPolygonF& viewport, CGisDraw
   tmp1 << rect.bottomRight();
   tmp1 << rect.bottomLeft();
 
-  gis->convertRad2Px(tmp1);
+  gis->convertRad2PxShape(tmp1);
 
   QPolygonF tmp2 = viewport;
-  gis->convertRad2Px(tmp2);
+  gis->convertRad2PxShape(tmp2);
 
   return tmp2.boundingRect().intersects(tmp1.boundingRect());
 }
 
 bool IGisItem::isVisible(const QPointF& point, const QPolygonF& viewport, CGisDraw* gis) {
   QPolygonF tmp2 = viewport;
-  gis->convertRad2Px(tmp2);
+  gis->convertRad2PxShape(tmp2);
 
   QPointF pt = point;
   gis->convertRad2Px(pt);
 
   return tmp2.boundingRect().contains(pt);
+}
+
+bool IGisItem::areaContains(const QRectF& area, QPointF point) {
+  // the area's east may pass 180°, the point lies within ±180°; a resize may have swapped west and east
+  if (point.x() < qMin(area.left(), area.right())) {
+    point.rx() += 360;
+  }
+  return area.contains(point);
 }
 
 bool IGisItem::isWithin(const QRectF& area, selflags_t flags, const QPolygonF& points) {
@@ -781,14 +824,14 @@ bool IGisItem::isWithin(const QRectF& area, selflags_t flags, const QPolygonF& p
 
   if (flags & eSelectionExact) {
     for (const QPointF& point : points) {
-      if (!area.contains(point)) {
+      if (!areaContains(area, point)) {
         return false;
       }
     }
     return true;
   } else if (flags & eSelectionIntersect) {
     for (const QPointF& point : points) {
-      if (area.contains(point)) {
+      if (areaContains(area, point)) {
         return true;
       }
     }

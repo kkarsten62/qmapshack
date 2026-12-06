@@ -88,11 +88,11 @@ rem Copy QMapShack Files -------------------------------------------
 copy %QMSI_BUILD_PATH%\bin\Release\qmapshack.exe
 copy %QMSI_BUILD_PATH%\bin\Release\qmaptool.exe
 copy %QMSI_BUILD_PATH%\bin\Release\qmt_map2jnx.exe
+copy %QMSI_BUILD_PATH%\bin\Release\qmt_map2img.exe
 copy %QMSI_BUILD_PATH%\bin\Release\qmt_rgb2pct.exe
 
 xcopy %QMSI_BUILD_PATH%\src\qmapshack\*.qm translations /S 
 xcopy %QMSI_BUILD_PATH%\src\qmaptool\*.qm translations /S 
-xcopy %QMSI_BUILD_PATH%\src\qmt_rgb2pct\*.qm translations /S 
 
 copy ..\*.ico
 
@@ -100,7 +100,7 @@ rem Copy offline help files ------------------------------------------------
 mkdir doc
 cd doc
 mkdir HTML
-copy ..\..\..\src\qmapshack\doc\QMSHelp.* HTML
+xcopy ..\..\..\doc\html HTML\qms /s /i
 copy ..\..\..\src\qmaptool\doc\QMTHelp.* HTML
 cd ..
 

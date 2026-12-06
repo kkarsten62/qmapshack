@@ -35,6 +35,7 @@
 #include "gis/wpt/CScrOptWpt.h"
 #include "gis/wpt/CScrOptWptRadius.h"
 #include "gis/wpt/CSetupIconAndName.h"
+#include "helpers/CClock.h"
 #include "helpers/CDraw.h"
 #include "helpers/CSettings.h"
 #include "helpers/CWptIconManager.h"
@@ -65,7 +66,7 @@ CGisItemWpt::CGisItemWpt(const QPointF& pos, qreal ele, const QDateTime& time, c
 
 /// used to add a new waypoint
 CGisItemWpt::CGisItemWpt(const QPointF& pos, const QString& name, const QString& icon, IGisProject* project)
-    : CGisItemWpt(pos, NOFLOAT, QDateTime::currentDateTimeUtc(), name, icon, project) {
+    : CGisItemWpt(pos, NOFLOAT, CClock::nowUtc(), name, icon, project) {
   flags = eFlagCreatedInQms | eFlagWriteAllowed;
   qreal ele = CMainWindow::self().getElevationAt(pos * DEG_TO_RAD, false);
   wpt.ele = (ele == NOFLOAT) ? NOINT : qRound(ele);
@@ -82,7 +83,7 @@ CGisItemWpt::CGisItemWpt(const QPointF& pos, const CGisItemWpt& parentWpt, IGisP
   *this = parentWpt;
   wpt.lon = pos.x();
   wpt.lat = pos.y();
-  wpt.time = QDateTime::currentDateTimeUtc();
+  wpt.time = CClock::nowUtc();
 
   key.clear();
   history.events.clear();
@@ -107,7 +108,7 @@ CGisItemWpt::CGisItemWpt(const CGisItemWpt& parentWpt, IGisProject* project, int
 
   if (clone) {
     wpt.name += tr("_Clone");
-    key.clear();
+    genCloneKey();
     history.events.clear();
     setupHistory();
   }
@@ -184,7 +185,7 @@ IGisItem* CGisItemWpt::createClone() {
 void CGisItemWpt::setSymbol() { setIcon(); }
 
 void CGisItemWpt::genKey() const {
-  if (geocache.hasData) {
+  if (geocache.hasData && key.item.isEmpty()) {
     key.item = QString::number(geocache.id);
   }
   IGisItem::genKey();
@@ -524,7 +525,7 @@ bool CGisItemWpt::isCloseTo(const QPointF& pos) {
 }
 
 bool CGisItemWpt::isWithin(const QRectF& area, selflags_t flags) {
-  return (flags & eSelectionWpt) ? area.contains(QPointF(wpt.lon, wpt.lat)) : false;
+  return (flags & eSelectionWpt) ? areaContains(area, QPointF(wpt.lon, wpt.lat)) : false;
 }
 
 void CGisItemWpt::gainUserFocus(bool yes) {
@@ -897,6 +898,18 @@ void CGisItemWpt::detBoundingRect() {
 
     QPointF pt1 = GPS_Math_Wpt_Projection(cent, diag, 225 * DEG_TO_RAD);
     QPointF pt2 = GPS_Math_Wpt_Projection(cent, diag, 45 * DEG_TO_RAD);
+    if (pt1 == NOPOINTF || pt2 == NOPOINTF) {
+      boundingRect = QRectF(cent, cent);
+      return;
+    }
+
+    // the corners at their longitude distance from the centre: east may pass 180°, west stays within ±180°
+    pt1.rx() = cent.x() + std::remainder(pt1.x() - cent.x(), 2 * M_PI);
+    pt2.rx() = cent.x() + std::remainder(pt2.x() - cent.x(), 2 * M_PI);
+    if (pt1.x() < -M_PI) {
+      pt1.rx() += 2 * M_PI;
+      pt2.rx() += 2 * M_PI;
+    }
 
     boundingRect = QRectF(pt1, pt2);
   }
