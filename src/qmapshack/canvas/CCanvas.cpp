@@ -23,6 +23,7 @@
 
 #include "CMainWindow.h"
 #include "canvas/CCanvasSetup.h"
+#include "canvas/CMapInfoBox.h"
 #include "dem/CDemDraw.h"
 #include "dem/CDemVRT.h"
 #include "gis/CGisDraw.h"
@@ -191,6 +192,8 @@ CCanvas::CCanvas(QWidget* parent, const QString& storedKey) : QWidget(parent) {
   labelTrackInfo->setAutoFillBackground(true);
   labelTrackInfo->hide();
 
+  mapInfoBox = new CMapInfoBox(this);
+
   connect(map, &CMapDraw::sigStartThread, mapLoadIndicator, &QLabel::show);
   connect(map, &CMapDraw::sigStopThread, mapLoadIndicator, &QLabel::hide);
 
@@ -329,8 +332,7 @@ void CCanvas::buildHelpText() {
       "<p>A map must always be defined by a single file that is recognized by QMapShack. This file has to be placed "
       "into one "
       "of the registered map folders (<a href='MapFolders'>File->Setup Map Paths</a>). QMapShack will find it and list "
-      "it. You can reload the list of maps by doing a right click on the map list and select 'Reload Maps' from the "
-      "menu.</p> "
+      "it within a few seconds.</p> "
       "<p>A map must be activated to be visible. Right click on the map entry and select 'Activate' from the menu. The "
       "moment a map "
       "is activated this help will disappear. To see it again you simply add another map view "
@@ -378,9 +380,7 @@ void CCanvas::buildHelpText() {
          "that is recognized by "
          "QMapShack. This file has to be placed into one of the registered DEM folders (<a "
          "href='DemFolders'>File->Setup DEM Paths</a>). "
-         "QMapShack will find it and list it. You can reload the list of DEM files by doing a right click on the DEM "
-         "list and select "
-         "'Reload DEM' from the menu.</p>"
+         "QMapShack will find it and list it within a few seconds.</p>"
          "<p>Similar to raster maps DEM files have to be wrapped by a *.vrt file to be recognized. A *.vrt file can "
          "reference one "
          "or several other files. Again, you can use QMapShack's built-in VRT Builder (<a href='VrtBuilder'>Tool->VRT "
@@ -571,6 +571,7 @@ void CCanvas::changeEvent(QEvent* e) {
 }
 
 void CCanvas::resizeEvent(QResizeEvent* e) {
+  mapInfoBox->hide();
   slotUpdateDrawContextViewport();
 
   QWidget::resizeEvent(e);
@@ -656,6 +657,9 @@ void CCanvas::paintEvent(QPaintEvent*) {
 }
 
 void CCanvas::mousePressEvent(QMouseEvent* e) {
+  timerToolTip->stop();
+  mapInfoBox->hide();
+
   if (labelHelp->isVisible()) {
     return;
   }
@@ -674,8 +678,8 @@ void CCanvas::mousePressEvent(QMouseEvent* e) {
 void CCanvas::mouseMoveEvent(QMouseEvent* e) {
   QPointF pos = e->pos();
   map->convertPx2Rad(pos);
-  qreal ele = dem->getElevationAt(pos, false);
-  qreal slope = dem->getSlopeAt(pos, false);
+  qreal ele = dem->getElevationAt(pos, false, false);
+  qreal slope = dem->getSlopeAt(pos, false, false);
 
   emit sigMousePosition(pos * RAD_TO_DEG, ele, slope);
 
@@ -742,12 +746,15 @@ void CCanvas::leaveEvent(QEvent*) {
   }
 
   timerToolTip->stop();
+  mapInfoBox->hide();
 
   setMouseTracking(false);
 }
 
 void CCanvas::keyPressEvent(QKeyEvent* e) {
   //    qDebug() << Qt::hex << e->key();
+  timerToolTip->stop();
+  mapInfoBox->hide();
   bool doUpdate = true;
 
   switch (e->key()) {
@@ -894,8 +901,7 @@ void CCanvas::slotToolTip() {
       return;
     }
   }
-  QPoint p = mapToGlobal(posToolTip + QPoint(32, 0));
-  QToolTip::showText(p, str, this);
+  mapInfoBox->showAt(posToolTip, str);
 }
 
 template <class T>
@@ -940,15 +946,13 @@ CVrtAdvisoryDialog* CCanvas::showOverviewAdvisory(QPointer<T> source) {
 
 void CCanvas::slotShowDemOverviewAdvisory(QPointer<CDemVRT> source) {
   if (auto* dlg = showOverviewAdvisory(source)) {
-    connect(dlg, &CVrtAdvisoryDialog::sigContainerRebuilt, this,
-            []() { CDemDraw::setupDemPath(CDemDraw::getDemPaths()); });
+    connect(dlg, &CVrtAdvisoryDialog::sigContainerRebuilt, this, &CDemDraw::reloadDems);
   }
 }
 
 void CCanvas::slotShowMapOverviewAdvisory(QPointer<CMapVRT> source) {
   if (auto* dlg = showOverviewAdvisory(source)) {
-    connect(dlg, &CVrtAdvisoryDialog::sigContainerRebuilt, this,
-            []() { CMapDraw::setupMapPath(CMapDraw::getMapPaths()); });
+    connect(dlg, &CVrtAdvisoryDialog::sigContainerRebuilt, this, &CMapDraw::reloadMaps);
   }
 }
 
@@ -1074,6 +1078,7 @@ void CCanvas::moveTo(const QPointF& newFocus) {
 }
 
 void CCanvas::moveMap(const QPointF& delta) {
+  mapInfoBox->hide();
   map->convertRad2Px(posFocus);
   posFocus -= delta;
   map->convertPx2Rad(posFocus);
@@ -1085,7 +1090,9 @@ void CCanvas::moveMap(const QPointF& delta) {
 }
 
 void CCanvas::zoomTo(const QRectF& rect) {
+  // a bounding box across 180° has its east end, and maybe its centre, past 180°
   posFocus = rect.center();
+  posFocus.rx() = std::remainder(posFocus.x(), 2 * M_PI);
   map->zoom(rect);
   const QList<IDrawContext*>& allContext = allDrawContext.mid(1);
   for (IDrawContext* context : allContext) {
@@ -1118,6 +1125,8 @@ void CCanvas::convertGridPos2Str(const QPointF& pos, QString& str, bool simple) 
 
 void CCanvas::convertRad2Px(QPointF& pos) const { map->convertRad2Px(pos); }
 
+void CCanvas::convertRad2PxShape(QPolygonF& shape) const { map->convertRad2PxShape(shape); }
+
 void CCanvas::convertPx2Rad(QPointF& pos) const { map->convertPx2Rad(pos); }
 
 void CCanvas::displayInfo(const QPoint& px) {
@@ -1127,7 +1136,7 @@ void CCanvas::displayInfo(const QPoint& px) {
     timerToolTip->stop();
     timerToolTip->start(500);
   }
-  QToolTip::hideText();
+  mapInfoBox->hide();
 }
 
 void CCanvas::findPoiCloseBy(const QPoint& px, QSet<IPoiItem>& poiItems, QList<QPointF>& posPoiHighlight) const {
@@ -1170,8 +1179,8 @@ void CCanvas::setScales(const scales_type_e type) {
 
 CCanvas::scales_type_e CCanvas::getScalesType() { return map->getScalesType(); }
 
-qreal CCanvas::getElevationAt(const QPointF& pos, bool checkScale) const {
-  return dem->getElevationAt(pos, checkScale);
+qreal CCanvas::getElevationAt(const QPointF& pos, bool checkScale, bool wait) const {
+  return dem->getElevationAt(pos, checkScale, wait);
 }
 
 void CCanvas::getElevationAt(const QPolygonF& pos, QPolygonF& ele) const { return dem->getElevationAt(pos, ele); }
@@ -1183,6 +1192,7 @@ void CCanvas::getSlopeAt(const QPolygonF& pos, QPolygonF& slope) const { return 
 void CCanvas::getElevationAt(SGisLine& line) const { return dem->getElevationAt(line); }
 
 void CCanvas::setZoom(bool in, redraw_e& needsRedraw) {
+  mapInfoBox->hide();
   map->zoom(in, needsRedraw);
   const QList<IDrawContext*>& allContext = allDrawContext.mid(1);
   for (IDrawContext* context : allContext) {
@@ -1205,6 +1215,8 @@ void CCanvas::zoom(int index) {
   }
   slotTriggerCompleteUpdate(eRedrawAll);
 }
+
+int CCanvas::getZoomIndex() const { return map->zoom(); }
 
 bool CCanvas::findPolylineCloseBy(const QPointF& pt1, const QPointF& pt2, qint32 threshold, QPolygonF& polyline) {
   return map->findPolylineCloseBy(pt1, pt2, threshold, polyline);
@@ -1284,6 +1296,16 @@ void CCanvas::slotUpdateDrawContextViewport() {
     return;
   }
 
+  // a wider view may hold more than one world at this zoom level: the contexts zoom in
+  const int idx = map->zoom();
+  for (IDrawContext* context : std::as_const(allDrawContext)) {
+    context->zoom(idx);
+  }
+  if (map->zoom() != idx) {
+    emit sigZoom();
+    emit sigMoveAndZoom(map->zoom(), posFocus);
+  }
+
   timerViewport->stop();
   slotTriggerCompleteUpdate(eRedrawAll);
 }
@@ -1331,6 +1353,22 @@ void CCanvas::waitForDrawContexts() {
     context->wait();
   }
 }
+
+bool CCanvas::isDrawComplete() const {
+  // A viewport a running draw refused is still pending on timerViewport.
+  if (eRedrawNone != needsRedraw || !drawContextViewportIsCurrent()) {
+    return false;
+  }
+  for (IDrawContext* context : std::as_const(allDrawContext)) {
+    if (context->isRunning() || context->needsRedraw()) {
+      return false;
+    }
+  }
+  // Only once idle: CMapDraw::drawt() holds the map list mutex.
+  return 0 == map->pendingTiles();
+}
+
+qint32 CCanvas::failedTiles() const { return map->failedTiles(); }
 
 void CCanvas::print(QPainter& p, const QRectF& area, const QPointF& focus, bool printScale) {
   const QSize newSize(area.size().toSize());

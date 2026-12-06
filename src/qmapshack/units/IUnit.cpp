@@ -700,8 +700,11 @@ QString IUnit::datetime2string(const QDateTime& time, time_format_e format, cons
 QByteArray IUnit::pos2timezone(const QPointF& pos) {
   static QImage imgTimezone = QPixmap(":/pics/timezones.png").toImage();
 
-  int x = qRound(2048.0 / 360.0 * (180.0 + pos.x() * RAD_TO_DEG));
-  int y = qRound(1024.0 / 180.0 * (90.0 - pos.y() * RAD_TO_DEG));
+  // a bounding box centre across 180° has a longitude past 180°
+  const qreal lon = std::remainder(pos.x() * RAD_TO_DEG, 360.0);
+  // the image is 2048 x 1024 px: column 2048 is column 0 (180° = -180°), the poles stay on the edge rows
+  int x = qRound(2048.0 / 360.0 * (180.0 + lon)) % 2048;
+  int y = qBound(0, qRound(1024.0 / 180.0 * (90.0 - pos.y() * RAD_TO_DEG)), 1023);
 
   QRgb rgb = imgTimezone.pixel(x, y);
 
@@ -725,16 +728,16 @@ void IUnit::degToStr(const qreal& x, const qreal& y, QString& str) {
 
   switch (coordFormat) {
     case eCoordFormat1: {
-      qint32 degN, degE;
-      qreal minN, minE;
+      // Round to the printed thousandth of a minute before splitting off the
+      // degrees, so that 59.9996' carries into the degrees instead of showing 60.000
+      const qint64 thousandthsN = qRound64(qAbs(y) * 60000.0);
+      const qint64 thousandthsE = qRound64(qAbs(x) * 60000.0);
 
-      bool signLat = GPS_Math_Deg_To_DegMin(y, &degN, &minN);
-      bool signLon = GPS_Math_Deg_To_DegMin(x, &degE, &minE);
-
-      const QString& lat = signLat ? "S" : "N";
-      const QString& lng = signLon ? "W" : "E";
-      str = QString::asprintf("%s%02d° %06.3f %s%03d° %06.3f", lat.toUtf8().data(), qAbs(degN), minN,
-                              lng.toUtf8().data(), qAbs(degE), minE);
+      const QString& lat = (y < 0) ? "S" : "N";
+      const QString& lng = (x < 0) ? "W" : "E";
+      str = QString::asprintf("%s%02d° %06.3f %s%03d° %06.3f", lat.toUtf8().data(), int(thousandthsN / 60000),
+                              (thousandthsN % 60000) / 1000.0, lng.toUtf8().data(), int(thousandthsE / 60000),
+                              (thousandthsE % 60000) / 1000.0);
       break;
     }
 
@@ -746,19 +749,16 @@ void IUnit::degToStr(const qreal& x, const qreal& y, QString& str) {
     }
 
     case eCoordFormat3: {
-      qint32 degN, degE;
-      qreal minN, minE;
+      // Round to the printed hundredth of a second first, see above
+      const qint64 hundredthsN = qRound64(qAbs(y) * 360000.0);
+      const qint64 hundredthsE = qRound64(qAbs(x) * 360000.0);
 
-      bool signLat = GPS_Math_Deg_To_DegMin(y, &degN, &minN);
-      bool signLon = GPS_Math_Deg_To_DegMin(x, &degE, &minE);
-
-      qreal secN = (minN - qFloor(minN)) * 60;
-      qreal secE = (minE - qFloor(minE)) * 60;
-
-      const QString& lat = signLat ? "S" : "N";
-      const QString& lng = signLon ? "W" : "E";
-      str = QString::asprintf("%s%02d° %02d' %02.2f'' %s%03d° %02d' %02.2f''", lat.toUtf8().data(), qAbs(degN),
-                              qFloor(minN), secN, lng.toUtf8().data(), qAbs(degE), qFloor(minE), secE);
+      const QString& lat = (y < 0) ? "S" : "N";
+      const QString& lng = (x < 0) ? "W" : "E";
+      str = QString::asprintf("%s%02d° %02d' %02.2f'' %s%03d° %02d' %02.2f''", lat.toUtf8().data(),
+                              int(hundredthsN / 360000), int(hundredthsN / 6000 % 60), (hundredthsN % 6000) / 100.0,
+                              lng.toUtf8().data(), int(hundredthsE / 360000), int(hundredthsE / 6000 % 60),
+                              (hundredthsE % 6000) / 100.0);
       break;
     }
   }

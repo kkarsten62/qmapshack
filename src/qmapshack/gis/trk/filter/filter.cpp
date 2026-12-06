@@ -28,6 +28,7 @@
 #include "gis/trk/CGisItemTrk.h"
 #include "gis/trk/CKnownExtension.h"
 #include "gis/trk/CPropertyTrk.h"
+#include "helpers/CClock.h"
 
 void CGisItemTrk::filterReducePoints(qreal dist) {
   QVector<pointDP> line;
@@ -276,7 +277,7 @@ void CGisItemTrk::filterObscureDate(int delta) {
   } else {
     QDateTime timestamp = timeStart;
     if (!timestamp.isValid()) {
-      timestamp = QDateTime::currentDateTimeUtc();
+      timestamp = CClock::nowUtc();
     }
 
     for (CTrackData::trkpt_t& pt : trk) {
@@ -293,7 +294,7 @@ void CGisItemTrk::filterSpeed(qreal speed)  // Constant speed
 {
   QDateTime timestamp = timeStart;
   if (!timestamp.isValid()) {
-    timestamp = QDateTime::currentDateTimeUtc();
+    timestamp = CClock::nowUtc();
   }
 
   for (CTrackData::trkpt_t& pt : trk) {
@@ -320,7 +321,7 @@ void CGisItemTrk::filterSpeed(const CFilterSpeedCycle::cycling_type_t& cyclingTy
 
   QDateTime timestamp = timeStart;
   if (!timestamp.isValid()) {
-    timestamp = QDateTime::currentDateTimeUtc();
+    timestamp = CClock::nowUtc();
   }
 
   qreal speed = 0;
@@ -368,7 +369,7 @@ void CGisItemTrk::filterSpeed(const CFilterSpeedHike::hiking_type_t& hikingType)
 
   QDateTime timestamp = timeStart;
   if (!timestamp.isValid()) {
-    timestamp = QDateTime::currentDateTimeUtc();
+    timestamp = CClock::nowUtc();
   }
 
   // Curve algorithm based on carloscoi curves
@@ -521,31 +522,39 @@ void CGisItemTrk::filterLoopsCut(qreal minLoopLength) {
 
   int part = 1;
   QVector<CTrackData::trkpt_t> pts;
+  // the points' longitudes [°], each next to its predecessor: no false crossing at 180°
+  QVector<qreal> lons;
 
   for (const CTrackData::trkpt_t& headPt : trk) {
     if (headPt.isHidden()) {
       continue;
     }
 
+    lons << (lons.isEmpty() ? headPt.lon : lons.last() + std::remainder(headPt.lon - lons.last(), 360.0));
     pts << headPt;
 
     if (pts.size() >= 4) {
-      const QLineF headLine = QLineF(headPt.lon, headPt.lat, pts[pts.size() - 2].lon, pts[pts.size() - 2].lat);
+      const QLineF headLine = QLineF(lons.last(), headPt.lat, lons[pts.size() - 2], pts[pts.size() - 2].lat);
 
       bool firstCycle = true;
       CTrackData::trkpt_t prevScannedPt;
-      for (const CTrackData::trkpt_t& scannedPt : std::as_const(pts)) {
+      qreal prevScannedLon = 0;
+      for (qsizetype s = 0; s < pts.size(); s++) {
+        const CTrackData::trkpt_t& scannedPt = pts[s];
         if (scannedPt.idxTotal == pts[pts.size() - 2].idxTotal) {
           break;
         }
 
         if (firstCycle) {
           prevScannedPt = scannedPt;
+          prevScannedLon = lons[s];
           firstCycle = false;
           continue;
         }
 
-        const QLineF scannedLine = QLineF(scannedPt.lon, scannedPt.lat, prevScannedPt.lon, prevScannedPt.lat);
+        // the head segment by whole turns next to the scanned one: a track round the world still meets itself
+        const qreal turns = 360 * std::round((lons[s] - lons.last()) / 360);
+        const QLineF scannedLine = QLineF(lons[s] - turns, scannedPt.lat, prevScannedLon - turns, prevScannedPt.lat);
         QPointF intersectionPoint;
 
         if ((headLine.intersects(scannedLine, &intersectionPoint) == QLineF::BoundedIntersection) &&
@@ -556,11 +565,13 @@ void CGisItemTrk::filterLoopsCut(qreal minLoopLength) {
                           pts[pts.size() - 2].idxTotal, trk, project);
           part++;
           pts.remove(0, pts.size() - 2);
+          lons.remove(0, lons.size() - 2);
 
           break;
         }
 
         prevScannedPt = scannedPt;
+        prevScannedLon = lons[s];
       }
     }
   }

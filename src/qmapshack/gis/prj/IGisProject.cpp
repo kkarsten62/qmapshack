@@ -24,6 +24,7 @@
 
 #include "CMainWindow.h"
 #include "canvas/CCanvas.h"
+#include "device/CDeviceGarminArchiveMtp.h"
 #include "device/CDeviceGarminMtp.h"
 #include "device/CDeviceGenericMtp.h"
 #include "device/IDevice.h"
@@ -803,15 +804,20 @@ void IGisProject::umount() {
 }
 
 bool IGisProject::remove() {
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
   CDeviceGarminMtp* mtpGarmin = dynamic_cast<CDeviceGarminMtp*>(parent());
   if (mtpGarmin != nullptr) {
     return mtpGarmin->removeFromDevice(filename);
-  } else {
-    CDeviceGenericMtp* mtpGeneric = dynamic_cast<CDeviceGenericMtp*>(parent());
-    if (mtpGeneric != nullptr) {
-      return mtpGeneric->removeFromDevice(filename);
-    }
+  }
+  CDeviceGarminArchiveMtp* mtpGarminArchive = dynamic_cast<CDeviceGarminArchiveMtp*>(parent());
+  if (mtpGarminArchive != nullptr) {
+    return mtpGarminArchive->removeFromDevice(filename);
+  }
+#endif
+#ifdef Q_OS_LINUX
+  CDeviceGenericMtp* mtpGeneric = dynamic_cast<CDeviceGenericMtp*>(parent());
+  if (mtpGeneric != nullptr) {
+    return mtpGeneric->removeFromDevice(filename);
   }
 #endif
 

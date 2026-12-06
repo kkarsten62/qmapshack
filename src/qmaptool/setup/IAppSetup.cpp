@@ -45,6 +45,7 @@ IAppSetup::~IAppSetup() {
   cfg.setValue("ExtTools/pathGdalbuildvrtOverride", pathGdalbuildvrtOverride);
   cfg.setValue("ExtTools/pathQmtrgb2pctOverride", pathQmtrgb2pctOverride);
   cfg.setValue("ExtTools/pathQmtmap2jnxOverride", pathQmtmap2jnxOverride);
+  cfg.setValue("ExtTools/pathQmtmap2imgOverride", pathQmtmap2imgOverride);
 }
 
 IAppSetup& IAppSetup::createInstance(QObject* parent) {
@@ -71,6 +72,7 @@ void IAppSetup::prepareToolPaths() {
   pathGdalbuildvrt = this->findExecutable("gdalbuildvrt");
   pathQmtrgb2pct = this->findExecutable("qmt_rgb2pct");
   pathQmtmap2jnx = this->findExecutable("qmt_map2jnx");
+  pathQmtmap2img = this->findExecutable("qmt_map2img");
 
   SETTINGS;
   pathGdaladdoOverride = cfg.value("ExtTools/pathGdaladdoOverride", pathGdaladdoOverride).toString();
@@ -79,6 +81,7 @@ void IAppSetup::prepareToolPaths() {
   pathGdalbuildvrtOverride = cfg.value("ExtTools/pathGdalbuildvrtOverride", pathGdalbuildvrtOverride).toString();
   pathQmtrgb2pctOverride = cfg.value("ExtTools/pathQmtrgb2pctOverride", pathQmtrgb2pctOverride).toString();
   pathQmtmap2jnxOverride = cfg.value("ExtTools/pathQmtmap2jnxOverride", pathQmtmap2jnxOverride).toString();
+  pathQmtmap2imgOverride = cfg.value("ExtTools/pathQmtmap2imgOverride", pathQmtmap2imgOverride).toString();
 }
 
 void IAppSetup::exportLocaleEnv(int argc, char** argv) {
@@ -206,7 +209,14 @@ void installCatalog(const QString& dir, const QString& prefix, const QString& lo
 
 void IAppSetup::prepareTranslators(const QString& appPath, const QString& appPrefix, const QString& qtPath) {
   const QString& wanted = qlOpts->locale != nullptr ? qlOpts->locale : QLocale::system().name();
-  const QString& locale = findCatalogLocale(appPath, appPrefix, wanted);
+  // Installed catalogs first. A build-tree run has none: it takes the ones compiled in only for an explicit
+  // --locale, so a developer's run stays English.
+  QString catalogDir = appPath;
+  QString locale = findCatalogLocale(catalogDir, appPrefix, wanted);
+  if (locale.isEmpty() && qlOpts->locale != nullptr) {
+    catalogDir = ":/locale";
+    locale = findCatalogLocale(catalogDir, appPrefix, wanted);
+  }
   if (locale.isEmpty()) {
     // Force English everywhere, not just in the strings the application owns: a desktop environment
     // installs a Qt catalog for the system locale on its own, which would leave the GUI in two
@@ -221,7 +231,7 @@ void IAppSetup::prepareTranslators(const QString& appPath, const QString& appPre
   if (!qtLocale.isEmpty()) {
     installCatalog(qtPath, "qtbase_", qtLocale);
   }
-  installCatalog(appPath, appPrefix, locale);
+  installCatalog(catalogDir, appPrefix, locale);
 }
 
 void IAppSetup::initLogHandler() { CLogHandler::initLogHandler(logDir(), qlOpts->logfile, qlOpts->debug); }
@@ -242,4 +252,11 @@ void IAppSetup::processArguments() {
     if (fontSize > 0.) appFont.setPointSizeF(fontSize);
   }
   qApp->setFont(appFont);
+
+  // --locale switches the whole locale, not only the strings: numbers, dates and time zone names
+  // come from QLocale, so a run left on the system locale renders English text with German dates.
+  // Without the option nothing changes - QLocale already defaults to the system.
+  if (qlOpts->locale != nullptr) {
+    QLocale::setDefault(QLocale(qlOpts->locale));
+  }
 }

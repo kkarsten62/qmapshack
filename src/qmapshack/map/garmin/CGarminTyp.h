@@ -90,6 +90,7 @@ class CGarminTyp {
     BLImage imgNight;
 
     QMap<int, QString> strings;
+    quint8 firstLanguage = 0; /**< language code of the TYP's first name */
     label_type_e labelType;
     QColor colorLabelDay;
     QColor colorLabelNight;
@@ -136,6 +137,7 @@ class CGarminTyp {
     QBrush brushNight;
 
     QMap<int, QString> strings;
+    quint8 firstLanguage = 0; /**< language code of the TYP's first name */
     label_type_e labelType;
     QColor colorLabelDay;
     QColor colorLabelNight;
@@ -148,6 +150,7 @@ class CGarminTyp {
     BLImage imgNight;
 
     QMap<int, QString> strings;
+    quint8 firstLanguage = 0; /**< language code of the TYP's first name */
     label_type_e labelType;
     QColor colorLabelDay;
     QColor colorLabelNight;
@@ -172,6 +175,21 @@ class CGarminTyp {
 
   QSet<quint8> getLanguages() { return languages; }
 
+  using names_t = QMap<int, QString>; /**< names by language code */
+
+  /**
+     @brief A type's name as BaseCamp picks it: in the user's language, else unspecified (0x00), else the TYP's first
+
+     @param strings   the names by language code
+     @param first     language code of the TYP's first name
+     @param language  the user's language code
+     @return the name, empty if there is none
+   */
+  static QString name(const names_t& strings, quint8 first, quint8 language);
+
+  /** The TYP language code of an ISO 639-1 language ("de"), 0x00 (unspecified) if TYP files have none. */
+  static quint8 languageCode(const QString& iso);
+
   quint16 getFid() { return fid; }
 
   quint16 getPid() { return pid; }
@@ -187,6 +205,12 @@ class CGarminTyp {
   void decodeBitmap(QDataStream& in, QImage& img, int w, int h, int bpp);
   bool decodeBppAndBytes(int ncolors, int w, int flags, int& bpp, int& bytes);
   bool decodeColorTable(QDataStream& in, QImage& img, int ncolors, int maxcolor, bool hasAlpha);
+  /**
+     @brief Decode a true colour POI image: every pixel blue, green, red, no colour table.
+
+     @param mode 0x00 opaque, 0x10 a transparent colour first, 0x20 4 bit transparency after each pixel
+   */
+  QImage decodeTrueColor(QDataStream& in, qint32 w, qint32 h, quint8 mode);
 
   struct typ_section_t {
     typ_section_t() : dataOffset(0), dataLength(0), arrayOffset(0), arrayModulo(0), arraySize(0) {}

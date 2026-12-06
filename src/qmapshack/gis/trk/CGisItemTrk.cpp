@@ -185,7 +185,7 @@ CGisItemTrk::CGisItemTrk(const CGisItemTrk& parentTrk, IGisProject* project, int
   // build new ones.
   if (clone) {
     trk.name += tr("_Clone");
-    key.clear();
+    genCloneKey();
     history.events.clear();
     setupHistory();
   }
@@ -997,6 +997,7 @@ void CGisItemTrk::deriveSecondaryData() {
 
   // linear list of pointers to visible track points
   QVector<CTrackData::trkpt_t*> lintrk;
+  QVector<qreal> lons;
 
   for (CTrackData::trkpt_t& trkpt : trk) {
     trkpt.idxTotal = cntTotalPoints++;
@@ -1009,8 +1010,7 @@ void CGisItemTrk::deriveSecondaryData() {
     trkpt.idxVisible = cntVisiblePoints++;
     lintrk << &trkpt;
 
-    west = qMin(west, trkpt.lon);
-    east = qMax(east, trkpt.lon);
+    lons << trkpt.lon;
     south = qMin(south, trkpt.lat);
     north = qMax(north, trkpt.lat);
 
@@ -1060,6 +1060,7 @@ void CGisItemTrk::deriveSecondaryData() {
     lastTrkpt = &trkpt;
   }
 
+  lonRange(lons, west, east);
   constexpr qreal kMargin = 0.0001 * DEG_TO_RAD;  // ~5m
   boundingRect = QRectF(QPointF(west * DEG_TO_RAD - kMargin, north * DEG_TO_RAD + kMargin),
                         QPointF(east * DEG_TO_RAD + kMargin, south * DEG_TO_RAD - kMargin));
@@ -1171,8 +1172,7 @@ void CGisItemTrk::findWaypointsCloseBy() {
 
   qreal north = -90 * DEG_TO_RAD;
   qreal south = 90 * DEG_TO_RAD;
-  qreal west = 180 * DEG_TO_RAD;
-  qreal east = -180 * DEG_TO_RAD;
+  QVector<qreal> lons;
   QVector<pointDP> line;
   // combine all segments to a single line
   for (CTrackData::trkpt_t& pt : trk) {
@@ -1182,8 +1182,7 @@ void CGisItemTrk::findWaypointsCloseBy() {
 
     north = qMax(north, dp.y);
     south = qMin(south, dp.y);
-    west = qMin(west, dp.x);
-    east = qMax(east, dp.x);
+    lons << pt.lon;
 
     line << dp;
   }
@@ -1192,8 +1191,13 @@ void CGisItemTrk::findWaypointsCloseBy() {
     return;
   }
 
+  // the line's longitude range: east may pass 180°
+  qreal west = 0;
+  qreal east = 0;
+  lonRange(lons, west, east);
   constexpr qreal OFFSET = 0.1 * DEG_TO_RAD;
-  QRectF _boundingRect(QPointF(west - OFFSET, north + OFFSET), QPointF(east + OFFSET, south - OFFSET));
+  QRectF _boundingRect(QPointF(west * DEG_TO_RAD - OFFSET, north + OFFSET),
+                       QPointF(east * DEG_TO_RAD + OFFSET, south - OFFSET));
 
   // convert coordinates of all waypoints into meter coordinates relative to the first track point
   point3D pt0 = line[0];
@@ -1204,7 +1208,12 @@ void CGisItemTrk::findWaypointsCloseBy() {
       continue;
     }
 
-    if (!_boundingRect.contains(wpt->getBoundingRect().topLeft())) {
+    // the waypoint east of the range's west end, as the range may pass 180°
+    QPointF posRad = wpt->getPosition() * DEG_TO_RAD;
+    if (posRad.x() < _boundingRect.left()) {
+      posRad.rx() += 2 * M_PI;
+    }
+    if (!_boundingRect.contains(posRad)) {
       continue;
     }
 
@@ -3013,6 +3022,15 @@ void CGisItemTrk::toRoute() {
     qCritical("CGisItemTrk::toRoute no project");
     return;
   }
+
+  // A device project cannot store a new item: nothing writes it back to the device.
+  if (project->isOnDevice()) {
+    project = CGisWorkspace::self().selectProject(true);
+    if (nullptr == project) {
+      return;
+    }
+  }
+
   getMouseRange(idx1, idx2, true);
 
   if (NOIDX == idx1) {
@@ -3041,6 +3059,15 @@ void CGisItemTrk::toArea() {
     qCritical("CGisItemTrk::toArea no project");
     return;
   }
+
+  // A device project cannot store a new item: nothing writes it back to the device.
+  if (project->isOnDevice()) {
+    project = CGisWorkspace::self().selectProject(true);
+    if (nullptr == project) {
+      return;
+    }
+  }
+
   getMouseRange(idx1, idx2, true);
 
   if (NOIDX == idx1) {

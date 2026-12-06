@@ -23,6 +23,7 @@
 #include <QSet>
 #include <QSqlError>
 #include <QTimeZone>
+#include <QUrl>
 #include <QUuid>
 #include <QVarLengthArray>
 #include <QtEndian>
@@ -51,12 +52,20 @@ struct CSurfaceDb::cache_t {
   QHash<QString, QPair<QString, std::shared_ptr<shared_t>>> files;
 };
 
+/** @brief SQLite URI of a file opened without locks; SQLite rejects an authority, so "//server/x" stays in the path */
+static QString immutableUri(const QString& filename) {
+  const QString path = QFileInfo(filename).absoluteFilePath();
+  const QString prefix = path.startsWith('/') ? "file://" : "file:///";
+  return prefix + QString::fromLatin1(QUrl::toPercentEncoding(path, "/:")) + "?immutable=1";
+}
+
 CSurfaceDb::CSurfaceDb(const QString& filename, mode_e mode) : file(filename) {
   connection = "surface-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
   {
     QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connection);
-    db.setDatabaseName(filename);
-    db.setConnectOptions("QSQLITE_OPEN_READONLY");
+    // a file never changes once built, and on macOS shares a read lock can be an exclusive lock folder
+    db.setDatabaseName(immutableUri(filename));
+    db.setConnectOptions("QSQLITE_OPEN_READONLY;QSQLITE_OPEN_URI");
     if (!db.open()) {
       error = db.lastError().text();
       return;
@@ -300,11 +309,12 @@ std::optional<CSurface::info_t> CSurfaceDb::lookupCell(qreal lat, qreal lon) {
         continue;
       }
 
-      // the reference samples every ~10 m, both end points included
+      // the reference samples every ~10 m, both end points included; across 180° the short way
       const qint32 steps = qMax(1, qint32(distance(lat1, lon1, lat2, lon2) / 10));
+      const qreal dLon12 = std::remainder(lon2 - lon1, 360.0);
       for (qint32 i = 0; i <= steps; i++) {
         qint64 r, c;
-        cell(lat1 + (lat2 - lat1) * i / steps, lon1 + (lon2 - lon1) * i / steps, r, c);
+        cell(lat1 + (lat2 - lat1) * i / steps, std::remainder(lon1 + dLon12 * i / steps, 360.0), r, c);
         if (r != row || c != col) {
           continue;
         }
@@ -357,15 +367,30 @@ std::optional<CSurface::info_t> CSurfaceDb::lookupNearest(qreal lat, qreal lon, 
   if (!query(lat - dLat, lat + dLat, lon - dLon, lon + dLon, chunks)) {
     return std::nullopt;
   }
+  // a search box past ±180°: the part beyond from the other side; near a pole all longitudes
+  const qreal turn = lon + dLon > 180 ? -360 : lon - dLon < -180 ? 360 : 0;
+  if (2 * dLon >= 360) {
+    if (!query(lat - dLat, lat + dLat, -180, 180, chunks)) {
+      return std::nullopt;
+    }
+  } else if (turn != 0) {
+    QVector<chunk_t> beyond;
+    if (!query(lat - dLat, lat + dLat, lon - dLon + turn, lon + dLon + turn, beyond)) {
+      return std::nullopt;
+    }
+    chunks << beyond;
+  }
 
   qreal bestDist = maxDist;
   qint32 bestTag = -1;
   for (const chunk_t& chunk : std::as_const(chunks)) {
     const qsizetype n = chunk.nodes.size() / 2;
     for (qsizetype j = 0; j + 1 < n; j++) {
-      const qreal x1 = (chunk.nodes[2 * j + 1] / 1e7 - lon) * mPerDegLon;
+      // longitude distances the short way across 180°: to the first node, and along the segment
+      const qreal x1 = std::remainder(chunk.nodes[2 * j + 1] / 1e7 - lon, 360.0) * mPerDegLon;
       const qreal y1 = (chunk.nodes[2 * j] / 1e7 - lat) * kMPerDeg;
-      const qreal x2 = (chunk.nodes[2 * j + 3] / 1e7 - lon) * mPerDegLon;
+      const qreal x2 =
+          x1 + std::remainder(chunk.nodes[2 * j + 3] / 1e7 - chunk.nodes[2 * j + 1] / 1e7, 360.0) * mPerDegLon;
       const qreal y2 = (chunk.nodes[2 * j + 2] / 1e7 - lat) * kMPerDeg;
 
       const qreal dx = x2 - x1;

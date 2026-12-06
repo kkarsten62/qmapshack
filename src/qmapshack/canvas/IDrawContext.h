@@ -113,7 +113,55 @@ class IDrawContext : public QThread {
      @param p             the point to convert
    */
   void convertRad2Px(QPointF& p) const;
+  /**
+     @brief Convert a line in [rad] to pixel coordinates of the viewport
+     @note  Each segment takes the short way across the projection's seam, as a track crossing 180° does
+     @param poly          the line to convert
+   */
   void convertRad2Px(QPolygonF& poly) const;
+  /**
+     @brief Convert a shape in [rad] (rectangle, tile, outline, map polygon) to pixel coordinates of the viewport
+     @note  Longitudes keep their given distance: an edge of 180° or more stays as wide
+     @param poly          the shape to convert
+   */
+  void convertRad2PxShape(QPolygonF& poly) const;
+
+  /**
+     @brief The buffer's area as at most two longitude ranges within ±180°, split at 180°
+     @param buf  the buffer
+     @return rectangles [rad], x west to east, y south to north
+   */
+  static QVector<QRectF> viewports(const buffer_t& buf);
+
+  /**
+     @brief A longitude range as at most two ranges within ±180°, split at 180°
+     @param rad  [rad], x west to east (either may pass ±180°), y south to north
+     @return rectangles [rad], x west to east, y south to north; all longitudes for a range of 360° or more, none for
+             an edge that is not finite
+   */
+  static QVector<QRectF> splitAt180(const QRectF& rad);
+
+  /** @brief The longitude [rad] taken within ±180° of the reference [rad] */
+  static qreal nearLongitude(qreal lon, qreal ref);
+
+  /**
+     @brief Whether the CRS repeats along x every 360° of longitude
+     @param crs   the CRS as given to PROJ
+     @param lon0  set to the central meridian [°] if it repeats
+     @return true for a geographic CRS or a cylindrical projection
+   */
+  static bool repeatsAlongX(const QString& crs, qreal& lon0);
+
+  /**
+     @brief The width along x of one turn of longitude, for a CRS that repeats along x
+     @param proj  converts between [rad] and the CRS
+     @param crs   the CRS as given to PROJ
+     @param dir   the direction of proj from [rad] to the CRS
+     @param lon0  set to the central meridian [°] if it repeats
+     @param x0    set to x of the central meridian if it repeats
+     @return the width in units of the CRS; 0 if the CRS does not repeat
+   */
+  static qreal worldWidthOf(const CProj& proj, const QString& crs, PJ_DIRECTION dir, qreal& lon0, qreal& x0);
 
   /**
      @brief Check if the internal needs redraw flag is set
@@ -226,6 +274,16 @@ class IDrawContext : public QThread {
 
  private:
   void resize();
+  /** @brief Set worldWidth from the view's CRS: geographic or a cylindrical projection repeats, any other does not */
+  void setWorldWidth();
+  /** @brief x shifted by whole world widths to lie nearest ref */
+  qreal nearX(qreal x, qreal ref) const;
+  /** @brief All x [m] shifted by the same whole world widths to put the middle of their range nearest ref */
+  void shiftNearX(QPolygonF& poly, qreal ref) const;
+
+  qreal worldWidth = 0;      /**< x of the projection repeats every worldWidth (cylindrical); 0 if it does not */
+  qreal centralMeridian = 0; /**< [rad] PROJ wraps longitudes into ±180° of it; valid if worldWidth > 0 */
+  qreal centralX = 0;        /**< x of the central meridian; valid if worldWidth > 0 */
   /// the used scales and the type of scale levels
   const qreal* scales = nullptr;
   CCanvas::scales_type_e scalesType;

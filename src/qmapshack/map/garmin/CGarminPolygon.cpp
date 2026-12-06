@@ -26,7 +26,12 @@
 
 #include <assert.h>
 
+#include <algorithm>
+
+#include "CGarminMarine.h"
+#include "CGarminPoint.h"
 #include "Garmin.h"
+#include "IGarminStrTbl.h"
 #include "helpers/Platform.h"
 #include "units/IUnit.h"
 
@@ -151,27 +156,18 @@ quint32 CGarminPolygon::decode(qint32 iCenterLon, qint32 iCenterLat, quint32 shi
   CShiftReg sr(pData, bs_len, bx, by, extra_bit, signinfo);
   qint32 x1, y1, x = 0, y = 0;
 
-  bool isNegative = (iCenterLon >= 0x800000);
-  // first point
-  x1 = ((qint32)dLng << shift) + iCenterLon;
+  // first point; the longitude continues from the signed centre, also beyond 180°
+  x1 = ((qint32)dLng << shift) + GARMIN_SIGNED(iCenterLon);
   y1 = ((qint32)dLat << shift) + iCenterLat;
 
-  if (x1 >= 0x800000 && !isNegative) {
-    x1 = 0x7fffff;
-  }
-
-  coords << QPointF(GARMIN_RAD(x1), GARMIN_RAD(y1));
+  coords << QPointF(GARMIN_RAD_UNWRAPPED(x1), GARMIN_RAD(y1));
 
   // next points
   while (sr.get(x, y)) {
     x1 += (x << shift);
     y1 += (y << shift);
 
-    if (x1 >= 0x800000 && !isNegative) {
-      x1 = 0x7fffff;
-    }
-
-    coords << QPointF(GARMIN_RAD(x1), GARMIN_RAD(y1));
+    coords << QPointF(GARMIN_RAD_UNWRAPPED(x1), GARMIN_RAD(y1));
   }
 
   id = cnt++;
@@ -208,6 +204,16 @@ quint32 CGarminPolygon::decode2(qint32 iCenterLon, qint32 iCenterLat, quint32 sh
   labels.clear();
   coords.resize(0);
   coords.reserve(maxVecSize);
+  // an extended line's label is never in NET
+  lbl_in_NET = false;
+  lbl_info = 0;
+  pixel.clear();
+  extra.clear();
+
+  // a line cut off by the section's end keeps no points
+  if (pEnd - pStart < 7 || (!(pStart[6] & 0x1) && pEnd - pStart < 8)) {
+    return pEnd - pStart;
+  }
 
   type = *pData++;
   subtype = *pData++;
@@ -231,8 +237,15 @@ quint32 CGarminPolygon::decode2(qint32 iCenterLon, qint32 iCenterLat, quint32 sh
     bytes_total += 1;
   }
 
-  bs_info = *pData++;
   bytes_total += bs_len + 1;
+  if (subtype & 0x20) {
+    bytes_total += 3;
+  }
+  if (((quint32)(pEnd - pStart)) < bytes_total) {
+    return pEnd - pStart;
+  }
+
+  bs_info = *pData++;
 
 #ifdef DEBUG_SHOW_POLY2_DATA
   qDebug() << "type:      " << type << Qt::hex << type;
@@ -249,33 +262,19 @@ quint32 CGarminPolygon::decode2(qint32 iCenterLon, qint32 iCenterLat, quint32 sh
 
   //     qDebug() << ">>" << bs_len << bytes_total << (pEnd - pStart);
 
-  //     assert((pEnd - pStart) >= bytes_total);
-  if (((quint32)(pEnd - pStart)) < bytes_total) {
-    return pEnd - pStart;
-  }
-
   CShiftReg sr(pData, bs_len, bx, by, false, signinfo);
   qint32 x1, y1, x = 0, y = 0;
 
-  bool isNegative = (iCenterLon >= 0x800000);
-  // first point
-  x1 = ((qint32)dLng << shift) + iCenterLon;
+  // first point; the longitude continues from the signed centre, also beyond 180°
+  x1 = ((qint32)dLng << shift) + GARMIN_SIGNED(iCenterLon);
   y1 = ((qint32)dLat << shift) + iCenterLat;
 
-  if (x1 >= 0x800000 && !isNegative) {
-    x1 = 0x7fffff;
-  }
-
-  coords << QPointF(GARMIN_RAD(x1), GARMIN_RAD(y1));
+  coords << QPointF(GARMIN_RAD_UNWRAPPED(x1), GARMIN_RAD(y1));
 
   // next points
   while (sr.get(x, y)) {
     x1 += (x << shift);
     y1 += (y << shift);
-
-    if (x1 >= 0x800000 && !isNegative) {
-      x1 = 0x7fffff;
-    }
 
     //        xy.u = GARMIN_RAD(x1);
     //        xy.v = GARMIN_RAD(y1);
@@ -286,18 +285,28 @@ quint32 CGarminPolygon::decode2(qint32 iCenterLon, qint32 iCenterLat, quint32 sh
     //            qDebug() << xy.u << xy.v << pStart << pEnd << (pEnd - pStart) << (cnt + 1) << line;
     //            //assert(0);
     //        }
-    //#ifdef DEBUG_SHOW_POLY_PTS
+    // #ifdef DEBUG_SHOW_POLY_PTS
     //        qDebug() << xy.u << xy.v << (RAD_TO_DEG * xy.u) << (RAD_TO_DEG * xy.v);
-    //#endif
-    coords << QPointF(GARMIN_RAD(x1), GARMIN_RAD(y1));
+    // #endif
+    coords << QPointF(GARMIN_RAD_UNWRAPPED(x1), GARMIN_RAD(y1));
   }
 
   if (hasV2Label) {
     quint32 offset = gar_ptr_load(uint24_t, pData + bs_len);
-    bytes_total += 3;
     lbl_info = offset & 0x3FFFFF;
   } else {
     lbl_info = 0;
+  }
+
+  if (subtype & 0x80) {
+    const quint32 size = garminExtraDataSize(pStart + bytes_total, pEnd);
+    if (size == 0) {
+      // unknown form: the rest of the section cannot be read
+      bytes_total = pEnd - pStart;
+    } else {
+      extra = QByteArray(reinterpret_cast<const char*>(pStart + bytes_total), size);
+      bytes_total += size;
+    }
   }
 
   id = cnt++;
@@ -374,17 +383,110 @@ QString CGarminPolygon::getLabelText() const {
     case 0x25:  //< "Major depth contour"
     case 0x22:  //< "Major land contour"
     {
-      QString unit;
-      QString val = labels[0];
-      IUnit::self().meter2elevation(val.toFloat() / 3.28084f, val, unit);
-      str = QString("%1 %2").arg(val, unit);
+      // a contour's label is its height in feet as a plain number
+      bool ok = false;
+      const qreal feet = labels.isEmpty() ? 0 : IGarminStrTbl::displayText(labels.first()).toDouble(&ok);
+      if (ok) {
+        QString val, unit;
+        IUnit::self().feet2elevation(feet, val, unit);
+        str = val + " " + unit;
+      } else if (!labels.isEmpty()) {
+        str = IGarminStrTbl::displayText(labels.first()).simplified();
+      }
     } break;
 
     default:
-      str = labels.join(" ").simplified();
+      str = labels.isEmpty() ? QString() : IGarminStrTbl::displayText(labels.first()).simplified();
   }
 
   return str;
+}
+
+QString CGarminPolygon::getShortText() const {
+  if (labels.isEmpty()) {
+    return QString();
+  }
+  switch (type) {
+    case 0x20:
+    case 0x21:
+    case 0x22:
+    case 0x23:
+    case 0x24:
+    case 0x25:
+      // contours: their height
+      return getLabelText();
+
+    default:
+      return IGarminStrTbl::shortText(labels.first()).simplified();
+  }
+}
+
+QString CGarminPolygon::getInfoText() const {
+  QStringList shown;
+  return getInfoText(shown);
+}
+
+QString CGarminPolygon::getInfoText(QStringList& shown) const {
+  QStringList texts;
+  if (labels.size() < 2) {
+    const QString t = getLabelText();
+    if (!t.isEmpty()) {
+      texts << t;
+    }
+  } else {
+    for (const QString& label : labels) {
+      const QString t = IGarminStrTbl::displayText(label).simplified();
+      if (!t.isEmpty()) {
+        texts << t;
+      }
+    }
+  }
+  texts = withoutRepeats(texts, shown);
+  shown << texts;
+  const QString text = texts.join(", ");
+
+  const QString marine = getMarineText(true);
+  if (marine.isEmpty()) {
+    return text;
+  }
+  return text.isEmpty() ? marine : text + "\n" + marine;
+}
+
+/** True if @p part is in @p text with no letter or digit right before or after it. */
+static bool containsWords(const QString& text, const QString& part) {
+  for (qsizetype i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) {
+    const qsizetype end = i + part.size();
+    if ((i == 0 || !text[i - 1].isLetterOrNumber()) && (end == text.size() || !text[end].isLetterOrNumber())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+QStringList CGarminPolygon::withoutRepeats(const QStringList& texts, const QStringList& shown) {
+  QStringList result;
+  for (qsizetype i = 0; i < texts.size(); ++i) {
+    const QString& text = texts[i];
+    bool repeated = std::any_of(shown.begin(), shown.end(), [&](const QString& s) { return containsWords(s, text); });
+    for (qsizetype j = 0; j < texts.size() && !repeated; ++j) {
+      const QString& other = texts[j];
+      repeated = (other == text) ? j < i : (j != i && containsWords(other, text));
+    }
+    if (!repeated) {
+      result << text;
+    }
+  }
+  return result;
+}
+
+QString CGarminPolygon::getMarineText(bool line) const {
+  const CGarminMarine::Kind kind = line ? CGarminMarine::Kind::eLine : CGarminMarine::Kind::ePolygon;
+  const CGarminMarine marine = CGarminMarine::decode(type, kind, extra);
+  if (!marine.depth.valid) {
+    return QString();
+  }
+  const QString value = CGarminPoint::distanceText(marine.depth);
+  return CGarminMarine::isHeight(type, kind) ? tr("Height: %1").arg(value) : tr("Depth: %1").arg(value);
 }
 
 // extract bits per coordinate

@@ -35,110 +35,112 @@
 #include "helpers/Platform.h"
 #include "map/Blend2dUtil.h"
 #include "map/CMapDraw.h"
-#include "map/garmin/CGarminStrTbl6.h"
-#include "map/garmin/CGarminStrTbl8.h"
-#include "map/garmin/CGarminStrTblUtf8.h"
+#include "map/garmin/CGarminMarine.h"
 #include "map/garmin/CGarminTyp.h"
+#include "map/garmin/CMarineSymbol.h"
+#include "map/garmin/CPoiSymbol.h"
+#include "map/garmin/IGarminStrTbl.h"
 #include "misc.h"
 #include "poi/IPoiItem.h"
+#include "setup/IAppSetup.h"
 #include "units/IUnit.h"
 
-#undef DEBUG_SHOW_SECT_DESC
-#undef DEBUG_SHOW_TRE_DATA
-#undef DEBUG_SHOW_SUBDIV_DATA
-#undef DEBUG_SHOW_MAPLEVELS
 #undef DEBUG_SHOW_SECTION_BORDERS
 #undef DEBUG_SHOW_SUBDIV_BORDERS
 
-/// Maximum map scale [m/px] at which street / way names are still drawn.
-constexpr qreal kStreetNameThreshold = 5.0;
+/** Map scale [m/px] from which line labels are drawn short, without prefix and suffix, as BaseCamp does. */
+constexpr qreal kShortLabelThreshold = 5.0;
+/** Maximum map scale [m/px] at which line labels are drawn; BaseCamp still draws them at its 5 km scale bar. */
+constexpr qreal kLineLabelThreshold = 50.0;
+/** Maximum map scale [m/px] at which light sectors are drawn. */
+constexpr qreal kLightSectorThreshold = 10.0;
+/// Largest bend [deg] between two segments a street name may follow.
+constexpr qreal kLabelMaxBend = 30.0;
+/// Street names this close [deg] to vertical keep the direction of their line; all others read left to right.
+constexpr qreal kLabelVertical = 10.0;
 
-int CFileExt::cnt = 0;
-
-static inline bool isCompletelyOutside(const QPolygonF& poly, const QRectF& viewport) {
-  qreal north = -90.0 * DEG_TO_RAD;
-  qreal south = 90.0 * DEG_TO_RAD;
-  qreal west = 180.0 * DEG_TO_RAD;
-  qreal east = -180.0 * DEG_TO_RAD;
-
-  for (const QPointF& pt : poly) {
-    if (north < pt.y()) {
-      north = pt.y();
-    }
-    if (south > pt.y()) {
-      south = pt.y();
-    }
-    if (west > pt.x()) {
-      west = pt.x();
-    }
-    if (east < pt.x()) {
-      east = pt.x();
-    }
-  }
-
-  QRectF ref(west, north, east - west, south - north);
-
-  if (ref.width() == 0) {
-    ref.setWidth(0.00001);
-  }
-  if (ref.height() == 0) {
-    ref.setHeight(0.00001);
-  }
-
-  return !viewport.intersects(ref);
-}
-
-// Build a copy of @p img tiled horizontally to @p width pixels as an *owning*
-// premultiplied BLImage. Unlike a create_from_data() view, the result owns its pixels,
-// so Blend2D keeps them alive until the queued blit is rasterised — required once the
-// rendering context renders asynchronously/multithreaded. Returns an empty image on
-// failure.
-static inline BLImage img2line(const BLImage& img, int width) {
-  BLImageData src;
-  BLImage newImage;
-  const int height = img.height();
-  if (width < 1 || height < 1 || img.get_data(&src) != BL_SUCCESS ||
-      newImage.create(width, height, BL_FORMAT_PRGB32) != BL_SUCCESS) {
-    return newImage;
-  }
-
-  BLImageData dst;
-  if (newImage.make_mutable(&dst) != BL_SUCCESS) {
-    return BLImage();
-  }
-
-  // A BLImage row may be padded, so stepping rows and copying one tile are two different
-  // lengths - unlike QImage's ARGB32 bytesPerLine(), which is always exactly width * 4.
-  const qsizetype bpl_src = static_cast<qsizetype>(src.stride);
-  const qsizetype tileBytes = static_cast<qsizetype>(img.width()) * 4;
-  const qsizetype bpl_dst = static_cast<qsizetype>(dst.stride);
-  const qsizetype rowBytes = static_cast<qsizetype>(width) * 4;  // tightly packed destination row (ARGB32)
-  const uchar* const srcBase = static_cast<const uchar*>(src.pixel_data);
-  uchar* const dstBase = static_cast<uchar*>(dst.pixel_data);
-
-  for (int i = 0; i < height; ++i) {
-    const uchar* srcBits = srcBase + bpl_src * i;
-    uchar* dstBits = dstBase + bpl_dst * i;
-
-    qsizetype bytesToCopy = rowBytes;
-    while (bytesToCopy > 0) {
-      const qsizetype chunk = qMin(bytesToCopy, tileBytes);
-      memcpy(dstBits, srcBits, static_cast<size_t>(chunk));
-      dstBits += chunk;
-      bytesToCopy -= chunk;
-    }
-  }
-  return newImage;
-}
-
-static inline bool isCluttered(QVector<QRectF>& rectPois, const QRectF& rect) {
+/** True if @p rect overlaps an icon in @p rectPois; else it is added there, unless @p claim is false. */
+static inline bool isCluttered(QVector<QRectF>& rectPois, const QRectF& rect, bool claim = true) {
   for (const QRectF& rectPoi : rectPois) {
     if (rect.intersects(rectPoi)) {
       return true;
     }
   }
-  rectPois << rect;
+  if (claim) {
+    rectPois << rect;
+  }
   return false;
+}
+
+/**
+   @brief Find the longest stretch of a line without a bend over kLabelMaxBend
+
+   Segments shorter than 1 px are taken along without testing their direction.
+
+   @param line     the line in screen pixels
+   @param stretch  receives the stretch's points
+   @return the stretch's length, 0 if the line has no segment
+ */
+static qreal longestStraightStretch(const QPolygonF& line, QPolygonF& stretch) {
+  qreal bestLength = 0;
+  int bestFirst = 0;
+  int bestLast = 0;
+
+  int first = 0;
+  qreal length = 0;
+  qreal lastAngle = 0;
+  bool hasAngle = false;
+
+  for (int i = 0; i + 1 < line.size(); ++i) {
+    const QLineF segment(line[i], line[i + 1]);
+    const qreal segLength = segment.length();
+
+    if (segLength >= 1.0) {
+      const qreal angle = segment.angle();
+      qreal bend = qAbs(angle - lastAngle);
+      if (bend > 180) {
+        bend = 360 - bend;
+      }
+      if (hasAngle && bend > kLabelMaxBend) {
+        first = i;
+        length = 0;
+      }
+      lastAngle = angle;
+      hasAngle = true;
+    }
+
+    length += segLength;
+    if (length > bestLength) {
+      bestLength = length;
+      bestFirst = first;
+      bestLast = i + 1;
+    }
+  }
+
+  stretch = line.mid(bestFirst, bestLast - bestFirst + 1);
+  return bestLength;
+}
+
+/**
+   @brief The area a label covers along a line
+
+   @param path    the line the label follows
+   @param from    start of the label as a fraction of the line's length
+   @param to      end of the label as a fraction of the line's length
+   @param height  the text height
+   @return the label's section of the line, widened to the text height
+ */
+static QPainterPath labelOutline(const QPainterPath& path, qreal from, qreal to, qreal height) {
+  QPainterPath section(path.pointAtPercent(from));
+  const int steps = 8;
+  for (int i = 1; i <= steps; ++i) {
+    section.lineTo(path.pointAtPercent(from + (to - from) * i / steps));
+  }
+
+  QPainterPathStroker stroker;
+  stroker.setWidth(height);
+  stroker.setCapStyle(Qt::FlatCap);
+  return stroker.createStroke(section);
 }
 
 namespace {
@@ -152,6 +154,55 @@ static_assert(sizeof(QPointF) == 2 * sizeof(double), "QPointF must be two double
 
 /// View a QPolygonF as a contiguous array of BLPoint for Blend2D bulk geometry calls.
 inline const BLPoint* toBLPoints(const QPolygonF& poly) { return reinterpret_cast<const BLPoint*>(poly.constData()); }
+
+/**
+   @brief The dashes of @p poly as separate sub-paths: Blend2D ignores a stroke dash array and strokes solid.
+   @param pattern On and off lengths [px], alternating, starting with on; empty for a solid line.
+ */
+BLPath dashedPath(const QPolygonF& poly, const QVector<double>& pattern) {
+  BLPath path;
+  if (poly.size() < 2) {
+    return path;
+  }
+  if (pattern.isEmpty()) {
+    path.move_to(poly[0].x(), poly[0].y());
+    for (qsizetype i = 1; i < poly.size(); ++i) {
+      path.line_to(poly[i].x(), poly[i].y());
+    }
+    return path;
+  }
+
+  qsizetype k = 0;          // current pattern entry
+  qreal left = pattern[0];  // length left in it
+  bool on = true;
+  path.move_to(poly[0].x(), poly[0].y());
+  for (qsizetype i = 0; i + 1 < poly.size(); ++i) {
+    const QPointF a = poly[i];
+    const QPointF d = poly[i + 1] - a;
+    const qreal len = qSqrt(d.x() * d.x() + d.y() * d.y());
+    qreal pos = 0;
+    while (len - pos > left) {
+      pos += left;
+      const QPointF p = a + d * (pos / len);
+      if (on) {
+        path.line_to(p.x(), p.y());
+      } else {
+        path.move_to(p.x(), p.y());
+      }
+      on = !on;
+      k = (k + 1) % pattern.size();
+      left = pattern[k];
+    }
+    left -= len - pos;
+    const QPointF b = poly[i + 1];
+    if (on) {
+      path.line_to(b.x(), b.y());
+    } else {
+      path.move_to(b.x(), b.y());
+    }
+  }
+  return path;
+}
 
 BLStrokeCap toBLCap(Qt::PenCapStyle cap) {
   switch (cap) {
@@ -246,6 +297,113 @@ void blitBullet(BLContext& ctx, double x, double y) {
   blitIcon(ctx, x, y, bullet);
 }
 
+/// Largest turn between two segments joined on their bisector [cos of the turn]; sharper ones are cut square.
+constexpr qreal kMinMiterCos = -0.5;
+/// Overlap [px] of two quads on a bisector, so their antialiased edges leave no seam.
+constexpr qreal kSeamOverlap = 1.0;
+
+/**
+   @brief Draw a TYP line bitmap along @p poly as one band: the bitmap repeats along the line, row 0 on its left.
+
+   Each segment is a quad filled with the bitmap as a pattern that continues the previous segment's phase. Quads
+   meet on the bisector of their joint, overlapping by kSeamOverlap; a sharp joint or one too close to a neighbour is
+   cut square and its outer wedge filled with the incoming segment's pattern. Sample the pattern with
+   `BL_PATTERN_QUALITY_NEAREST`: a TYP bitmap's pixels are opaque or transparent, and only interpolated
+   semi-transparent ones would darken where the quads overlap.
+
+   @param dst the context to draw into
+   @param poly the line in pixel coordinates
+   @param pixmap the TYP bitmap
+ */
+void drawBitmapLine(BLContext& dst, const QPolygonF& poly, const BLImage& pixmap) {
+  const qreal w = pixmap.width();
+  const qreal half = pixmap.height() / 2.0;
+  if (w < 1 || half <= 0) {
+    return;
+  }
+
+  // vertices without zero-length segments, the direction of each segment and its length
+  QVector<QPointF> pts;
+  pts.reserve(poly.size());
+  for (const QPointF& p : poly) {
+    if (pts.isEmpty() || QLineF(pts.last(), p).length() >= 0.5) {
+      pts << p;
+    }
+  }
+  const qsizetype nSeg = pts.size() - 1;
+  if (nSeg < 1) {
+    return;
+  }
+  QVector<QPointF> dir(nSeg);
+  QVector<qreal> len(nSeg);
+  for (qsizetype i = 0; i < nSeg; ++i) {
+    const QPointF d = pts.at(i + 1) - pts.at(i);
+    const qreal l = std::hypot(d.x(), d.y());
+    len[i] = l;
+    dir[i] = d / l;
+  }
+  const auto normal = [&](qsizetype i) { return QPointF(-dir.at(i).y(), dir.at(i).x()); };
+
+  // for each inner vertex j: the offset of the band's +normal edge from the vertex, or null for a square cut
+  QVector<QPointF> miter(nSeg + 1);
+  QVector<bool> square(nSeg + 1, true);
+  for (qsizetype j = 1; j < nSeg; ++j) {
+    const qreal cosTurn = QPointF::dotProduct(dir.at(j - 1), dir.at(j));
+    if (cosTurn < kMinMiterCos) {
+      continue;
+    }
+    QPointF m = normal(j - 1) + normal(j);
+    m /= std::hypot(m.x(), m.y());
+    const qreal cosHalf = QPointF::dotProduct(m, normal(j));
+    // the bisector cuts this far into each segment on the inner side
+    const qreal inset = half * std::sqrt(qMax(0.0, 1.0 - cosHalf * cosHalf)) / cosHalf;
+    if (inset > 0.5 * qMin(len.at(j - 1), len.at(j))) {
+      continue;
+    }
+    miter[j] = m * (half / cosHalf);
+    square[j] = false;
+  }
+
+  BLPattern pattern(pixmap, BL_EXTEND_MODE_REPEAT_X_PAD_Y);
+  qreal phase = 0;  // arc length at the segment's start, modulo the bitmap width
+  for (qsizetype i = 0; i < nSeg; ++i) {
+    const QPointF& p = pts.at(i);
+    const QPointF& d = dir.at(i);
+    const QPointF n = normal(i);
+
+    // bitmap (x, y) -> p + (x - phase) * d + (y - half) * n
+    const QPointF origin = p - phase * d - half * n;
+    pattern.set_transform(BLMatrix2D(d.x(), d.y(), n.x(), n.y(), origin.x(), origin.y()));
+    dst.set_fill_style(pattern);
+
+    const QPointF startOff = square.at(i) ? n * half : miter.at(i);
+    const QPointF endOff = square.at(i + 1) ? n * half : miter.at(i + 1);
+    const QPointF startSeam = square.at(i) ? QPointF() : -kSeamOverlap * d;
+    const QPointF endSeam = square.at(i + 1) ? QPointF() : kSeamOverlap * d;
+    const QPointF& q = pts.at(i + 1);
+    const BLPoint quad[4] = {
+        {p.x() - startOff.x() + startSeam.x(), p.y() - startOff.y() + startSeam.y()},
+        {q.x() - endOff.x() + endSeam.x(), q.y() - endOff.y() + endSeam.y()},
+        {q.x() + endOff.x() + endSeam.x(), q.y() + endOff.y() + endSeam.y()},
+        {p.x() + startOff.x() + startSeam.x(), p.y() + startOff.y() + startSeam.y()},
+    };
+    dst.fill_polygon(quad, 4);
+
+    // square cut at the end: the gap on the outer side, in this segment's pattern
+    if (i + 1 < nSeg && square.at(i + 1)) {
+      const QPointF& dn = dir.at(i + 1);
+      const qreal cross = d.x() * dn.y() - d.y() * dn.x();
+      const qreal side = cross > 0 ? -1.0 : 1.0;  // the outer side, in units of the normal
+      const QPointF a = q + side * half * n;
+      const QPointF b = q + side * half * normal(i + 1);
+      const BLPoint wedge[3] = {{q.x(), q.y()}, {a.x(), a.y()}, {b.x(), b.y()}};
+      dst.fill_polygon(wedge, 3);
+    }
+
+    phase = std::fmod(phase + len.at(i), w);
+  }
+}
+
 /// Render a non-solid QBrush into a small premultiplied tile usable as a repeating
 /// Blend2D pattern. Texture brushes return their image directly; hatch and dense
 /// patterns are rasterised by Qt onto an 8x8 transparent tile (their period).
@@ -295,8 +453,11 @@ BLPath qPathToBLPath(const QPainterPath& pp) {
   return path;
 }
 
-/// The coloured glyph outline plus a pre-built white halo (the glyph unioned with its eight
-/// ±1 px neighbours). Both are tessellated once and cached; drawing is then two path fills.
+/// Width of the white halo around label glyphs, in logical pixels.
+constexpr qreal kLabelHalo = 2.0;
+
+/// The coloured glyph outline plus a pre-built white halo (the outline stroked round,
+/// kLabelHalo to each side). Both are tessellated once and cached; drawing is then two path fills.
 struct GlyphPaths {
   BLPath glyph;
   BLPath halo;
@@ -335,17 +496,17 @@ FontGlyphs& fontGlyphsFor(const QFont& font) {
 }
 
 /// Fetch (building on first use) the cached outline + halo for a single glyph. The halo is
-/// the union of the glyph shifted by its eight ±1 px neighbours, filled once under non-zero
-/// winding — visually identical to eight separate offset draws but a single rasterisation.
+/// the outline's round stroke, filled under non-zero winding; the glyph fill covers its inside.
 const GlyphPaths& glyphPathsFor(FontGlyphs& fg, quint32 glyphIndex) {
   auto it = fg.glyphs.find(glyphIndex);
   if (it == fg.glyphs.end()) {
     GlyphPaths gp;
     gp.glyph = qPathToBLPath(fg.raw.pathForGlyph(glyphIndex));
-    static const BLPoint offsets[8] = {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
-    for (const BLPoint& o : offsets) {
-      gp.halo.add_path(gp.glyph, o);
-    }
+    BLStrokeOptions stroke;
+    stroke.width = 2 * kLabelHalo;
+    stroke.join = BL_STROKE_JOIN_ROUND;
+    stroke.set_caps(BL_STROKE_CAP_ROUND);
+    gp.halo.add_stroked_path(gp.glyph, stroke, bl_default_approximation_options);
     it = fg.glyphs.insert(glyphIndex, gp);
   }
   return it.value();
@@ -375,28 +536,60 @@ GlyphPaths buildTextRun(FontGlyphs& fg, const QString& text) {
 }
 
 /// Fill @p gp's white halo then its coloured glyph(s) at @p base — two path fills. Callers
-/// must have selected BL_FILL_RULE_NON_ZERO (the halo union relies on it).
+/// must have selected BL_FILL_RULE_NON_ZERO (the stroked halo relies on it).
 void fillGlyphRun(BLContext& ctx, const GlyphPaths& gp, const BLPoint& base, BLRgba32 fill, BLRgba32 halo) {
   ctx.set_fill_style(halo);
   ctx.fill_path(base, gp.halo);
   ctx.set_fill_style(fill);
   ctx.fill_path(base, gp.glyph);
 }
+
+/** @p base in the size a TYP label type asks for: 2 smaller or larger, in points or, for a pixel font, pixels. */
+QFont labelFont(const QFont& base, qint32 type) {
+  const qint32 step = type == CGarminTyp::eSmall ? -2 : (type == CGarminTyp::eLarge ? 2 : 0);
+  QFont font = base;
+  if (step == 0) {
+    return font;
+  }
+  if (font.pointSize() > 0) {
+    font.setPointSize(qMax(1, font.pointSize() + step));
+  } else {
+    font.setPixelSize(qMax(1, font.pixelSize() + step));
+  }
+  return font;
+}
+
+/** The advance of @p text as buildTextRun() lays it out. */
+qreal textAdvance(FontGlyphs& fg, const QString& text) {
+  qreal advance = 0;
+  for (const QPointF& a : fg.raw.advancesForGlyphIndexes(fg.raw.glyphIndexesForString(text))) {
+    advance += a.x();
+  }
+  return advance;
+}
 }  // namespace
 
 CMapIMG::CMapIMG(const QString& filename, CMapDraw* parent)
     : IMap(eFeatVisibility | eFeatVectorItems | eFeatTypFile, parent),
-      filename(filename),
-      fm(CMainWindow::self().getMapFont()),
-      selectedLanguage(NOIDX) {
+      typLanguage(CGarminTyp::languageCode(IAppSetup::getPlatformInstance()->language())),
+      img(filename) {
   qDebug() << "------------------------------";
   qDebug() << "IMG: try to open" << filename;
 
   try {
-    readBasics();
-    processPrimaryMapData();
+    img.read();
+
+    // combine copyright sections
+    copyright.clear();
+    for (const QString& str : img.getCopyrights()) {
+      if (!copyright.isEmpty()) {
+        copyright += "\n";
+      }
+      copyright += str;
+    }
+
     setupTyp();
-  } catch (const exce_t& e) {
+  } catch (const CGarminImg::exce_t& e) {
     QMessageBox::critical(CMainWindow::getBestWidgetForParent(), tr("Failed ..."), e.msg, QMessageBox::Abort);
     return;
   }
@@ -419,42 +612,11 @@ void CMapIMG::slotSetTypeFile(const QString& filename) {
 }
 
 void CMapIMG::setupTyp() {
-  languages.clear();
-  languages[0x00] = tr("Unspecified");
-  languages[0x01] = tr("French");
-  languages[0x02] = tr("German");
-  languages[0x03] = tr("Dutch");
-  languages[0x04] = tr("English");
-  languages[0x05] = tr("Italian");
-  languages[0x06] = tr("Finnish");
-  languages[0x07] = tr("Swedish");
-  languages[0x08] = tr("Spanish");
-  languages[0x09] = tr("Basque");
-  languages[0x0a] = tr("Catalan");
-  languages[0x0b] = tr("Galician");
-  languages[0x0c] = tr("Welsh");
-  languages[0x0d] = tr("Gaelic");
-  languages[0x0e] = tr("Danish");
-  languages[0x0f] = tr("Norwegian");
-  languages[0x10] = tr("Portuguese");
-  languages[0x11] = tr("Slovak");
-  languages[0x12] = tr("Czech");
-  languages[0x13] = tr("Croatian");
-  languages[0x14] = tr("Hungarian");
-  languages[0x15] = tr("Polish");
-  languages[0x16] = tr("Turkish");
-  languages[0x17] = tr("Greek");
-  languages[0x18] = tr("Slovenian");
-  languages[0x19] = tr("Russian");
-  languages[0x1a] = tr("Estonian");
-  languages[0x1b] = tr("Latvian");
-  languages[0x1c] = tr("Romanian");
-  languages[0x1d] = tr("Albanian");
-  languages[0x1e] = tr("Bosnian");
-  languages[0x1f] = tr("Lithuanian");
-  languages[0x20] = tr("Serbian");
-  languages[0x21] = tr("Macedonian");
-  languages[0x22] = tr("Bulgarian");
+  auto& polylineProperties = base.polylineProperties;
+  auto& polygonProperties = base.polygonProperties;
+  auto& polygonDrawOrder = base.polygonDrawOrder;
+  auto& pointProperties = base.pointProperties;
+  familyStyles.clear();
 
   polylineProperties.clear();
   polylineProperties[0x01] = CGarminTyp::polyline_property(0x01, Qt::blue, 6, Qt::SolidLine);
@@ -688,640 +850,53 @@ void CMapIMG::setupTyp() {
 
     file.close();
   } else {
-    QMap<QString, subfile_desc_t>::iterator subfile = subfiles.begin();
-    while (subfile != subfiles.end()) {
-      if (!(*subfile).parts.contains("TYP")) {
-        ++subfile;
+    QList<QByteArray> typs;
+    CFileExt file(img.getFilename());
+    for (const CGarminImg::subfile_desc_t& subfile : img.getSubfiles()) {
+      if (!subfile.parts.contains("TYP")) {
         continue;
       }
-
-      CFileExt file(filename);
-      openFileCheckSuccess(QIODevice::ReadOnly, file);
-
+      if (!file.isOpen()) {
+        openFileCheckSuccess(QIODevice::ReadOnly, file);
+      }
       QByteArray array;
-      readFile(file, (*subfile).parts["TYP"].offset, (*subfile).parts["TYP"].size, array);
+      img.readFile(file, subfile.parts["TYP"].offset, subfile.parts["TYP"].size, array);
+      typs << array;
+    }
+    file.close();
 
+    if (typs.isEmpty()) {
+      return;
+    }
+    if (typs.size() == 1) {
       CGarminTyp typ;
-      typ.decode(array, polygonProperties, polylineProperties, polygonDrawOrder, pointProperties);
-
-      file.close();
-      break;
+      typ.decode(typs.first(), polygonProperties, polylineProperties, polygonDrawOrder, pointProperties);
+      return;
     }
+    // a gmapsupp with several map families carries a TYP for each; each family's tiles take their own, a family
+    // without one the built-in styles. The first TYP gives the draw order of all.
+    builtin = base;
+    quint16 first = 0;
+    for (const QByteArray& array : std::as_const(typs)) {
+      style_t style = builtin;
+      CGarminTyp typ;
+      typ.decode(array, style.polygonProperties, style.polylineProperties, style.polygonDrawOrder,
+                 style.pointProperties);
+      if (familyStyles.isEmpty()) {
+        first = typ.getFid();
+      }
+      familyStyles.insert(typ.getFid(), style);
+    }
+    base = familyStyles.value(first);
   }
 }
 
-void CMapIMG::readFile(CFileExt& file, quint32 offset, quint32 size, QByteArray& data) {
-  if (offset + size > file.size()) {
-    throw exce_t(eErrOpen, tr("Failed to read: ") + filename);
+const CMapIMG::style_t& CMapIMG::styleOf(quint16 family) const {
+  if (familyStyles.isEmpty()) {
+    return base;
   }
-
-  data = QByteArray::fromRawData(file.data(offset, size), size);
-  // wenn mask == 0 ist kein xor noetig
-  if (mask == 0) {
-    return;
-  }
-
-#ifdef HOST_IS_64_BIT
-  quint64* p64 = reinterpret_cast<quint64*>(data.data());
-  for (quint32 i = 0; i < size / 8; ++i) {
-    *p64++ ^= mask64;
-  }
-  quint32 rest = size % 8;
-  quint8* p = reinterpret_cast<quint8*>(p64);
-#else
-  quint32* p32 = reinterpret_cast<quint32*>(data.data());
-  for (quint32 i = 0; i < size / 4; ++i) {
-    *p32++ ^= mask32;
-  }
-  quint32 rest = size % 4;
-  quint8* p = reinterpret_cast<quint8*>(p32);
-#endif
-
-  for (quint32 i = 0; i < rest; ++i) {
-    *p++ ^= mask;
-  }
-}
-
-void CMapIMG::readBasics() {
-  char tmpstr[64];
-  qint64 fsize = QFileInfo(filename).size();
-
-  CFileExt file(filename);
-  if (!file.open(QIODevice::ReadOnly)) {
-    throw exce_t(eErrOpen, tr("Failed to open: ") + filename);
-  }
-
-  mask = static_cast<quint8>(*file.data(0, 1));
-
-  mask32 = mask;
-  mask32 <<= 8;
-  mask32 |= mask;
-  mask32 <<= 8;
-  mask32 |= mask;
-  mask32 <<= 8;
-  mask32 |= mask;
-
-  mask64 = mask32;
-  mask64 <<= 32;
-  mask64 |= mask32;
-
-  // read hdr_img_t
-  QByteArray imghdr;
-  readFile(file, 0, sizeof(hdr_img_t), imghdr);
-  hdr_img_t* pImgHdr = reinterpret_cast<hdr_img_t*>(imghdr.data());
-
-  if (strncmp(pImgHdr->signature, "DSKIMG", 7) != 0) {
-    throw exce_t(errFormat, tr("Bad file format: ") + filename);
-  }
-  if (strncmp(pImgHdr->identifier, "GARMIN", 7) != 0) {
-    throw exce_t(errFormat, tr("Bad file format: ") + filename);
-  }
-
-  mapdesc = QByteArray((const char*)pImgHdr->desc1, 20);
-  mapdesc += pImgHdr->desc2;
-  qDebug() << mapdesc;
-
-  size_t blocksize = pImgHdr->blocksize();
-
-  // 1st read FAT
-  QByteArray FATblock;
-  readFile(file, sizeof(hdr_img_t), sizeof(FATblock_t), FATblock);
-  const FATblock_t* pFATBlock = reinterpret_cast<const FATblock_t*>(FATblock.data());
-
-  size_t dataoffset = sizeof(hdr_img_t);
-
-  // skip dummy blocks at the beginning
-  while (dataoffset < static_cast<size_t>(fsize)) {
-    if (pFATBlock->flag != 0x00) {
-      break;
-    }
-    dataoffset += sizeof(FATblock_t);
-    readFile(file, quint32(dataoffset), quint32(sizeof(FATblock_t)), FATblock);
-    pFATBlock = reinterpret_cast<const FATblock_t*>(FATblock.data());
-  }
-
-  // start of new subfile part
-  /*
-      It is taken for granted that the single subfile parts are not
-      fragmented within the file. Thus it is not really necessary to
-      store and handle all block sequence numbers. Just the first one
-      will give us the offset. This also implies that it is not necessary
-      to care about FAT blocks with a non-zero part number.
-
-      2007-03-31: Garmin's world base map seems to be coded different.
-                  The part field seems to be rather a bit field than
-                  a part number. As the total subfile size is given
-                  for the first part only (for all others it's zero)
-                  I use it to identify the 1st part of a subfile
-
-      2007-05-26: Gmapsupp images by Sendmap code quite some bull shit,
-                  too. The size is stored in every part and they do have
-                  a part number. I introduced a set of subfile names
-                  storing the subfile's name and type. The first part
-                  with a size info and it's name / type not stored in the
-                  set is used to get the location information.
-   */
-  QSet<QString> subfileNames;
-  while (dataoffset < static_cast<size_t>(fsize)) {
-    if (pFATBlock->flag != 0x01) {
-      break;
-    }
-
-    memcpy(tmpstr, pFATBlock->name, sizeof(pFATBlock->name) + sizeof(pFATBlock->type));
-    tmpstr[sizeof(pFATBlock->name) + sizeof(pFATBlock->type)] = 0;
-
-    if (gar_load(quint32, pFATBlock->size) != 0 && !subfileNames.contains(tmpstr) && tmpstr[0] != 0x20) {
-      subfileNames << tmpstr;
-
-      memcpy(tmpstr, pFATBlock->name, sizeof(pFATBlock->name));
-      tmpstr[sizeof(pFATBlock->name)] = 0;
-
-      // skip MAPSORC.MPS section
-      if (strcmp(tmpstr, "MAPSOURC") && strcmp(tmpstr, "SENDMAP2")) {
-        subfile_desc_t& subfile = subfiles[tmpstr];
-        subfile.name = tmpstr;
-
-        memcpy(tmpstr, pFATBlock->type, sizeof(pFATBlock->type));
-        tmpstr[sizeof(pFATBlock->type)] = 0;
-
-        subfile_part_t& part = subfile.parts[tmpstr];
-        part.size = gar_load(quint32, pFATBlock->size);
-        part.offset = quint32(gar_load(uint16_t, pFATBlock->blocks[0]) * blocksize);
-      }
-    }
-
-    dataoffset += sizeof(FATblock_t);
-    readFile(file, quint32(dataoffset), quint32(sizeof(FATblock_t)), FATblock);
-    pFATBlock = reinterpret_cast<const FATblock_t*>(FATblock.data());
-  }
-
-  if ((dataoffset == sizeof(hdr_img_t)) || (dataoffset >= static_cast<size_t>(fsize))) {
-    throw exce_t(errFormat, tr("Failed to read file structure: ") + filename);
-  }
-
-  // gmapsupp.img files do not have a data offset field
-  if (gar_load(quint32, pImgHdr->dataoffset) == 0) {
-    pImgHdr->dataoffset = gar_load(quint32, dataoffset);
-  }
-
-  // sometimes there are dummy blocks at the end of the FAT
-  //    if(gar_load(quint32, pImgHdr->dataoffset) != dataoffset)
-  //    {
-  //        dataoffset = gar_load(quint32, pImgHdr->dataoffset);
-  //    }
-
-#ifdef DEBUG_SHOW_SECT_DESC
-  {
-    QMap<QString, subfile_desc_t>::const_iterator subfile = subfiles.begin();
-    while (subfile != subfiles.end()) {
-      qDebug() << "--- subfile" << subfile->name << "---";
-      QMap<QString, subfile_part_t>::const_iterator part = subfile->parts.begin();
-      while (part != subfile->parts.end()) {
-        qDebug() << part.key() << Qt::hex << part->offset << part->size;
-        ++part;
-      }
-      ++subfile;
-    }
-  }
-#endif  // DEBUG_SHOW_SECT_DESC
-
-  maparea = QRectF();
-  QMap<QString, subfile_desc_t>::iterator subfile = subfiles.begin();
-  while (subfile != subfiles.end()) {
-    if ((*subfile).parts.contains("GMP")) {
-      throw exce_t(errFormat,
-                   tr("File is NT format. QMapShack is unable to read map files with NT format: ") + filename);
-    }
-
-    readSubfileBasics(*subfile, file);
-
-    ++subfile;
-  }
-
-  // combine copyright sections
-  copyright.clear();
-  for (const QString& str : std::as_const(copyrights)) {
-    if (!copyright.isEmpty()) {
-      copyright += "\n";
-    }
-    copyright += str;
-  }
-
-  qDebug() << "dimensions:\t" << "N" << (maparea.bottom() * RAD_TO_DEG) << "E" << (maparea.right() * RAD_TO_DEG) << "S"
-           << (maparea.top() * RAD_TO_DEG) << "W" << (maparea.left() * RAD_TO_DEG);
-}
-
-void CMapIMG::readSubfileBasics(subfile_desc_t& subfile, CFileExt& file) {
-  // test for mandatory subfile parts
-  if (!(subfile.parts.contains("TRE") && subfile.parts.contains("RGN"))) {
-    return;
-  }
-
-  // Both parts are guaranteed to exist by the guard above; bind them once instead of
-  // repeating the map lookup for every offset computed below.
-  const subfile_part_t& trePart = subfile.parts["TRE"];
-  const subfile_part_t& rgnPart = subfile.parts["RGN"];
-
-  QByteArray trehdr;
-  readFile(file, trePart.offset, sizeof(hdr_tre_t), trehdr);
-  hdr_tre_t* pTreHdr = reinterpret_cast<hdr_tre_t*>(trehdr.data());
-
-  subfile.isTransparent = pTreHdr->POI_flags & 0x02;
-  transparent = subfile.isTransparent ? true : transparent;
-
-#ifdef DEBUG_SHOW_TRE_DATA
-  qDebug() << "+++" << subfile.name << "+++";
-  qDebug() << "TRE header length  :" << gar_load(uint16_t, pTreHdr->length);
-  qDebug() << "TRE1 offset        :" << Qt::hex << gar_load(quint32, pTreHdr->tre1_offset);
-  qDebug() << "TRE1 size          :" << dec << gar_load(quint32, pTreHdr->tre1_size);
-  qDebug() << "TRE2 offset        :" << Qt::hex << gar_load(quint32, pTreHdr->tre2_offset);
-  qDebug() << "TRE2 size          :" << dec << gar_load(quint32, pTreHdr->tre2_size);
-#endif  // DEBUG_SHOW_TRE_DATA
-
-  copyrights << QString(file.data(trePart.offset + gar_load(uint16_t, pTreHdr->length), 0x7FFF));
-
-  // read map boundaries from header
-  qint32 i32;
-  i32 = gar_ptr_load(int24_t, &pTreHdr->northbound);
-  subfile.north = GARMIN_RAD(i32);
-  i32 = gar_ptr_load(int24_t, &pTreHdr->eastbound);
-  subfile.east = GARMIN_RAD(i32);
-  i32 = gar_ptr_load(int24_t, &pTreHdr->southbound);
-  subfile.south = GARMIN_RAD(i32);
-  i32 = gar_ptr_load(int24_t, &pTreHdr->westbound);
-  subfile.west = GARMIN_RAD(i32);
-
-  if (subfile.east == subfile.west) {
-    subfile.east = -subfile.east;
-  }
-
-  if (subfile.west > 0 && subfile.east < 0) {
-    subfile.east = -subfile.east;
-  }
-
-  subfile.area = QRectF(QPointF(subfile.west, subfile.north), QPointF(subfile.east, subfile.south));
-
-  if (maparea.isNull()) {
-    maparea = subfile.area;
-  } else {
-    maparea = maparea.united(subfile.area);
-  }
-
-#ifdef DEBUG_SHOW_TRE_DATA
-  qDebug() << "bounding area (\260)" << (subfile.north * RAD_TO_DEG) << (subfile.east * RAD_TO_DEG)
-           << (subfile.south * RAD_TO_DEG) << (subfile.west * RAD_TO_DEG);
-  qDebug() << "bounding area (rad)" << subfile.area;
-#endif  // DEBUG_SHOW_TRE_DATA
-
-  QByteArray maplevel;
-  readFile(file, trePart.offset + gar_load(quint32, pTreHdr->tre1_offset), gar_load(quint32, pTreHdr->tre1_size),
-           maplevel);
-  const tre_map_level_t* pMapLevel = reinterpret_cast<const tre_map_level_t*>(maplevel.data());
-
-  if (pTreHdr->flag & 0x80) {
-    throw exce_t(errLock, tr("File contains locked / encrypted data. Garmin does not "
-                             "want you to use this file with any other software than "
-                             "the one supplied by Garmin."));
-  }
-
-  quint32 nlevels = gar_load(quint32, pTreHdr->tre1_size) / sizeof(tre_map_level_t);
-  quint32 nsubdivs = 0;
-  quint32 nsubdivs_last = 0;
-
-  // count subsections
-  for (quint32 i = 0; i < nlevels; ++i) {
-    maplevel_t ml;
-    ml.inherited = TRE_MAP_INHER(pMapLevel);
-    ml.level = TRE_MAP_LEVEL(pMapLevel);
-    ml.bits = pMapLevel->bits;
-    subfile.maplevels << ml;
-    nsubdivs += gar_load(uint16_t, pMapLevel->nsubdiv);
-    nsubdivs_last = gar_load(uint16_t, pMapLevel->nsubdiv);
-#ifdef DEBUG_SHOW_MAPLEVEL_DATA
-    qDebug() << "level" << TRE_MAP_LEVEL(pMapLevel) << "inherited" << TRE_MAP_INHER(pMapLevel) << "bits"
-             << pMapLevel->bits << "#subdivs" << gar_load(uint16_t, pMapLevel->nsubdiv);
-#endif  // DEBUG_SHOW_MAPLEVEL_DATA
-    ++pMapLevel;
-  }
-
-  quint32 nsubdivs_next = nsubdivs - nsubdivs_last;
-
-  //////////////////////////////////
-  // read subdivision information
-  //////////////////////////////////
-  // point to first map level definition
-  pMapLevel = (const tre_map_level_t*)maplevel.data();
-  // number of subdivisions per map level
-  quint32 nsubdiv = gar_load(uint16_t, pMapLevel->nsubdiv);
-
-  // point to first 16 byte subdivision definition entry
-  QByteArray subdiv_n;
-  readFile(file, trePart.offset + gar_load(quint32, pTreHdr->tre2_offset), gar_load(quint32, pTreHdr->tre2_size),
-           subdiv_n);
-  tre_subdiv_next_t* pSubDivN = reinterpret_cast<tre_subdiv_next_t*>(subdiv_n.data());
-
-  QVector<subdiv_desc_t> subdivs;
-  subdivs.resize(nsubdivs);
-  QVector<subdiv_desc_t>::iterator subdiv = subdivs.begin();
-  QVector<subdiv_desc_t>::iterator subdiv_prev = subdivs.end();
-
-  // absolute offset of RGN data
-  QByteArray rgnhdr;
-  readFile(file, rgnPart.offset, sizeof(hdr_rgn_t), rgnhdr);
-  hdr_rgn_t* pRgnHdr = reinterpret_cast<hdr_rgn_t*>(rgnhdr.data());
-  quint32 rgnoff = /*subfile.parts["RGN"].offset +*/ gar_load(quint32, pRgnHdr->offset);
-
-  quint32 rgnOffPolyg2 = /*subfile.parts["RGN"].offset +*/ gar_load(quint32, pRgnHdr->offset_polyg2);
-  quint32 rgnOffPolyl2 = /*subfile.parts["RGN"].offset +*/ gar_load(quint32, pRgnHdr->offset_polyl2);
-  quint32 rgnOffPoint2 = /*subfile.parts["RGN"].offset +*/ gar_load(quint32, pRgnHdr->offset_point2);
-
-  quint32 rgnLenPolyg2 = /*subfile.parts["RGN"].offset +*/ gar_load(quint32, pRgnHdr->length_polyg2);
-  quint32 rgnLenPolyl2 = /*subfile.parts["RGN"].offset +*/ gar_load(quint32, pRgnHdr->length_polyl2);
-  quint32 rgnLenPoint2 = /*subfile.parts["RGN"].offset +*/ gar_load(quint32, pRgnHdr->length_point2);
-
-  //     qDebug() << "***" << Qt::hex << subfile.parts["RGN"].offset << (subfile.parts["RGN"].offset +
-  //     subfile.parts["RGN"].size); qDebug() << "+++" << Qt::hex << rgnOffPolyg2 << (rgnOffPolyg2 + rgnLenPolyg2);
-  //     qDebug() << "+++" << Qt::hex << rgnOffPolyl2 << (rgnOffPolyl2 + rgnLenPolyl2);
-  //     qDebug() << "+++" << Qt::hex << rgnOffPoint2 << (rgnOffPoint2 + rgnLenPoint2);
-
-  // parse all 16 byte subdivision entries
-  quint32 i;
-  for (i = 0; i < nsubdivs_next; ++i, --nsubdiv) {
-    subdiv->n = i;
-    subdiv->next = gar_load(uint16_t, pSubDivN->next);
-    subdiv->terminate = TRE_SUBDIV_TERM(pSubDivN);
-    subdiv->rgn_start = gar_ptr_load(uint24_t, &pSubDivN->rgn_offset);
-    subdiv->rgn_start += rgnoff;
-    // skip if this is the first entry
-    if (subdiv_prev != subdivs.end()) {
-      subdiv_prev->rgn_end = subdiv->rgn_start;
-    }
-
-    subdiv->hasPoints = pSubDivN->elements & 0x10;
-    subdiv->hasIdxPoints = pSubDivN->elements & 0x20;
-    subdiv->hasPolylines = pSubDivN->elements & 0x40;
-    subdiv->hasPolygons = pSubDivN->elements & 0x80;
-
-    // if all subdivisions of this level have been parsed, switch to the next one
-    if (nsubdiv == 0) {
-      ++pMapLevel;
-      nsubdiv = gar_load(uint16_t, pMapLevel->nsubdiv);
-    }
-
-    subdiv->level = TRE_MAP_LEVEL(pMapLevel);
-    subdiv->shift = 24 - pMapLevel->bits;
-
-    qint32 cx = gar_ptr_load(uint24_t, &pSubDivN->center_lng);
-    subdiv->iCenterLng = cx;
-    qint32 cy = gar_ptr_load(uint24_t, &pSubDivN->center_lat);
-    subdiv->iCenterLat = cy;
-    qint32 width = TRE_SUBDIV_WIDTH(pSubDivN) << subdiv->shift;
-    qint32 height = gar_load(uint16_t, pSubDivN->height) << subdiv->shift;
-
-    subdiv->north = GARMIN_RAD(cy + height + 1);
-    subdiv->south = GARMIN_RAD(cy - height);
-    subdiv->east = GARMIN_RAD(cx + width + 1);
-    subdiv->west = GARMIN_RAD(cx - width);
-
-    subdiv->area = QRectF(QPointF(subdiv->west, subdiv->north), QPointF(subdiv->east, subdiv->south));
-
-    subdiv->offsetPoints2 = 0;
-    subdiv->lengthPoints2 = 0;
-    subdiv->offsetPolylines2 = 0;
-    subdiv->lengthPolylines2 = 0;
-    subdiv->offsetPolygons2 = 0;
-    subdiv->lengthPolygons2 = 0;
-
-    subdiv_prev = subdiv;
-    ++pSubDivN;
-    ++subdiv;
-  }
-
-  // switch to last map level
-  ++pMapLevel;
-  // witch pointer to 14 byte subdivision sections
-  tre_subdiv_t* pSubDivL = pSubDivN;
-  // parse all 14 byte subdivision entries of last map level
-  for (; i < nsubdivs; ++i) {
-    subdiv->n = i;
-    subdiv->next = 0;
-    subdiv->terminate = TRE_SUBDIV_TERM(pSubDivL);
-    subdiv->rgn_start = gar_ptr_load(uint24_t, &pSubDivL->rgn_offset);
-    subdiv->rgn_start += rgnoff;
-    subdiv_prev->rgn_end = subdiv->rgn_start;
-    subdiv->hasPoints = pSubDivL->elements & 0x10;
-    subdiv->hasIdxPoints = pSubDivL->elements & 0x20;
-    subdiv->hasPolylines = pSubDivL->elements & 0x40;
-    subdiv->hasPolygons = pSubDivL->elements & 0x80;
-
-    subdiv->level = TRE_MAP_LEVEL(pMapLevel);
-    subdiv->shift = 24 - pMapLevel->bits;
-
-    qint32 cx = gar_ptr_load(uint24_t, &pSubDivL->center_lng);
-    subdiv->iCenterLng = cx;
-    qint32 cy = gar_ptr_load(uint24_t, &pSubDivL->center_lat);
-    subdiv->iCenterLat = cy;
-    qint32 width = TRE_SUBDIV_WIDTH(pSubDivL) << subdiv->shift;
-    qint32 height = gar_load(uint16_t, pSubDivL->height) << subdiv->shift;
-
-    subdiv->north = GARMIN_RAD(cy + height + 1);
-    subdiv->south = GARMIN_RAD(cy - height);
-    subdiv->east = GARMIN_RAD(cx + width + 1);
-    subdiv->west = GARMIN_RAD(cx - width);
-
-    subdiv->area = QRectF(QPointF(subdiv->west, subdiv->north), QPointF(subdiv->east, subdiv->south));
-
-    subdiv->offsetPoints2 = 0;
-    subdiv->lengthPoints2 = 0;
-    subdiv->offsetPolylines2 = 0;
-    subdiv->lengthPolylines2 = 0;
-    subdiv->offsetPolygons2 = 0;
-    subdiv->lengthPolygons2 = 0;
-
-    subdiv_prev = subdiv;
-    ++pSubDivL;
-    ++subdiv;
-  }
-  subdivs.last().rgn_end =
-      gar_load(quint32, pRgnHdr->hdr_rgn_t::offset) + gar_load(quint32, pRgnHdr->hdr_rgn_t::length);
-
-  // read extended NT elements
-  if ((gar_load(uint16_t, pTreHdr->hdr_subfile_part_t::length) >= 0x9A) && pTreHdr->tre7_size &&
-      (gar_load(uint16_t, pTreHdr->tre7_rec_size) >= sizeof(tre_subdiv2_t))) {
-    // rgnoff = subfile.parts["RGN"].offset;
-    //          qDebug() << subdivs.count() << (pTreHdr->tre7_size / pTreHdr->tre7_rec_size) << pTreHdr->tre7_rec_size;
-    QByteArray subdiv2;
-    readFile(file, trePart.offset + gar_load(quint32, pTreHdr->tre7_offset), gar_load(quint32, pTreHdr->tre7_size),
-             subdiv2);
-    tre_subdiv2_t* pSubDiv2 = reinterpret_cast<tre_subdiv2_t*>(subdiv2.data());
-
-    //        const quint32 entries1 = gar_load(quint32, pTreHdr->tre7_size) / gar_load(quint32,
-    //        pTreHdr->tre7_rec_size); const quint32 entries2 = subdivs.size();
-
-    bool skipPois = (gar_load(uint16_t, pTreHdr->tre7_rec_size) != sizeof(tre_subdiv2_t));
-
-    //         for(int i = 0; i < pTreHdr->tre7_rec_size; ++i){
-    //             if(i%4 == 0) fprintf(stderr,"\n");
-    //             fprintf(stderr,"%02X ", ((quint8*)pSubDiv2)[i]);
-    //         }
-    //         fprintf(stderr,"\n");
-
-    subdiv = subdivs.begin();
-    subdiv_prev = subdivs.begin();
-    subdiv->offsetPolygons2 = gar_load(quint32, pSubDiv2->offsetPolygons) + rgnOffPolyg2;
-    subdiv->offsetPolylines2 = gar_load(quint32, pSubDiv2->offsetPolyline) + rgnOffPolyl2;
-    subdiv->offsetPoints2 = skipPois ? 0 : gar_load(quint32, pSubDiv2->offsetPoints) + rgnOffPoint2;
-
-    ++subdiv;
-    pSubDiv2 = reinterpret_cast<tre_subdiv2_t*>(reinterpret_cast<quint8*>(pSubDiv2) +
-                                                gar_endian(uint16_t, pTreHdr->tre7_rec_size));
-
-    while (subdiv != subdivs.end()) {
-      //             for(int i = 0; i < pTreHdr->tre7_rec_size; ++i){
-      //                 if(i%4 == 0) fprintf(stderr,"\n");
-      //                 fprintf(stderr,"%02X ", ((quint8*)pSubDiv2)[i]);
-      //             }
-      //             fprintf(stderr,"\n");
-
-      subdiv->offsetPolygons2 = gar_load(quint32, pSubDiv2->offsetPolygons) + rgnOffPolyg2;
-      subdiv->offsetPolylines2 = gar_load(quint32, pSubDiv2->offsetPolyline) + rgnOffPolyl2;
-      subdiv->offsetPoints2 = skipPois ? 0 : gar_load(quint32, pSubDiv2->offsetPoints) + rgnOffPoint2;
-
-      subdiv_prev->lengthPolygons2 = subdiv->offsetPolygons2 - subdiv_prev->offsetPolygons2;
-      subdiv_prev->lengthPolylines2 = subdiv->offsetPolylines2 - subdiv_prev->offsetPolylines2;
-      subdiv_prev->lengthPoints2 = skipPois ? 0 : subdiv->offsetPoints2 - subdiv_prev->offsetPoints2;
-
-      subdiv_prev = subdiv;
-
-      ++subdiv;
-      pSubDiv2 = reinterpret_cast<tre_subdiv2_t*>(reinterpret_cast<quint8*>(pSubDiv2) +
-                                                  gar_endian(uint16_t, pTreHdr->tre7_rec_size));
-    }
-
-    subdiv_prev->lengthPolygons2 = rgnOffPolyg2 + rgnLenPolyg2 - subdiv_prev->offsetPolygons2;
-    subdiv_prev->lengthPolylines2 = rgnOffPolyl2 + rgnLenPolyl2 - subdiv_prev->offsetPolylines2;
-    subdiv_prev->lengthPoints2 = skipPois ? 0 : rgnOffPoint2 + rgnLenPoint2 - subdiv_prev->offsetPoints2;
-  }
-
-  subfile.subdivs = subdivs;
-
-#ifdef DEBUG_SHOW_SUBDIV_DATA
-  {
-    QVector<subdiv_desc_t>::iterator subdiv = subfile.subdivs.begin();
-    while (subdiv != subfile.subdivs.end()) {
-      qDebug() << "--- subdiv" << subdiv->n << "---";
-      qDebug() << "RGN start          " << Qt::hex << subdiv->rgn_start;
-      qDebug() << "RGN end            " << Qt::hex << subdiv->rgn_end;
-      qDebug() << "center lng         " << GARMIN_DEG(subdiv->iCenterLng);
-      qDebug() << "center lat         " << GARMIN_DEG(subdiv->iCenterLat);
-      qDebug() << "has points         " << subdiv->hasPoints;
-      qDebug() << "has indexed points " << subdiv->hasIdxPoints;
-      qDebug() << "has polylines      " << subdiv->hasPolylines;
-      qDebug() << "has polygons       " << subdiv->hasPolygons;
-      qDebug() << "bounding area (m)  " << subdiv->area.topLeft() << subdiv->area.bottomRight();
-      qDebug() << "map level          " << subdiv->level;
-      qDebug() << "left shifts        " << subdiv->shift;
-
-      qDebug() << "polyg off.         " << Qt::hex << subdiv->offsetPolygons2;
-      qDebug() << "polyg len.         " << Qt::hex << subdiv->lengthPolygons2;
-      qDebug() << "polyl off.         " << Qt::hex << subdiv->offsetPolylines2;
-      qDebug() << "polyl len.         " << Qt::hex << subdiv->lengthPolylines2;
-      qDebug() << "point off.         " << Qt::hex << subdiv->offsetPoints2;
-      qDebug() << "point len.         " << Qt::hex << subdiv->lengthPoints2;
-      ++subdiv;
-    }
-  }
-#endif  // DEBUG_SHOW_SUBDIV_DATA
-
-  //     qDebug() << "***" << Qt::hex << subfile.parts["RGN"].offset << (subfile.parts["RGN"].offset +
-  //     subfile.parts["RGN"].size); qDebug() << "+++" << Qt::hex << rgnOffPolyg2 << (rgnOffPolyg2 +
-  //     pRgnHdr->length_polyg2); qDebug() << "+++" << Qt::hex << rgnOffPolyl2 << (rgnOffPolyl2 +
-  //     pRgnHdr->length_polyl2); qDebug() << "+++" << Qt::hex << rgnOffPoint2 << (rgnOffPoint2 +
-  //     pRgnHdr->length_point2);
-
-  if (subfile.parts.contains("LBL")) {
-    const subfile_part_t& lblPart = subfile.parts["LBL"];
-
-    QByteArray lblhdr;
-    readFile(file, lblPart.offset, sizeof(hdr_lbl_t), lblhdr);
-    hdr_lbl_t* pLblHdr = reinterpret_cast<hdr_lbl_t*>(lblhdr.data());
-
-    quint32 offsetLbl1 = lblPart.offset + gar_load(quint32, pLblHdr->lbl1_offset);
-    quint32 offsetLbl6 = lblPart.offset + gar_load(quint32, pLblHdr->lbl6_offset);
-
-    QByteArray nethdr;
-    quint32 offsetNet1 = 0;
-    hdr_net_t* pNetHdr = nullptr;
-    if (subfile.parts.contains("NET")) {
-      const subfile_part_t& netPart = subfile.parts["NET"];
-      readFile(file, netPart.offset, sizeof(hdr_net_t), nethdr);
-      pNetHdr = reinterpret_cast<hdr_net_t*>(nethdr.data());
-      offsetNet1 = netPart.offset + gar_load(quint32, pNetHdr->net1_offset);
-    }
-
-    quint16 codepage = 0;
-    if (gar_load(uint16_t, pLblHdr->length) > 0xAA) {
-      codepage = gar_load(uint16_t, pLblHdr->codepage);
-    }
-
-    //         qDebug() << file.fileName() << Qt::hex << offsetLbl1 << offsetLbl6 << offsetNet1;
-
-    switch (pLblHdr->coding) {
-      case 0x06:
-        subfile.strtbl = new CGarminStrTbl6(codepage, mask, this);
-        break;
-
-      case 0x09:
-        subfile.strtbl = new CGarminStrTbl8(codepage, mask, this);
-        break;
-
-      case 0x0A:
-        subfile.strtbl = new CGarminStrTblUtf8(codepage, mask, this);
-        break;
-
-      default:
-        qWarning() << "Unknown label coding" << Qt::hex << pLblHdr->coding;
-    }
-
-    if (nullptr != subfile.strtbl) {
-      subfile.strtbl->registerLBL1(offsetLbl1, gar_load(quint32, pLblHdr->lbl1_length), pLblHdr->addr_shift);
-      subfile.strtbl->registerLBL6(offsetLbl6, gar_load(quint32, pLblHdr->lbl6_length));
-      if (nullptr != pNetHdr) {
-        subfile.strtbl->registerNET1(offsetNet1, gar_load(quint32, pNetHdr->net1_length), pNetHdr->net1_addr_shift);
-      }
-    }
-  }
-}
-
-void CMapIMG::processPrimaryMapData() {
-  /*
-   * Query all subfiles for possible maplevels.
-   * Exclude basemap to avoid pollution.
-   */
-  for (const subfile_desc_t& subfile : std::as_const(subfiles)) {
-    for (const maplevel_t& maplevel : subfile.maplevels) {
-      if (!maplevel.inherited) {
-        map_level_t ml;
-        ml.bits = maplevel.bits;
-        ml.level = maplevel.level;
-        ml.useBaseMap = false;
-        maplevels << ml;
-      }
-    }
-  }
-
-  /* Sort all entries, note that stable sort should insure that basemap is preferred when available. */
-  std::stable_sort(maplevels.begin(), maplevels.end(), map_level_t::GreaterThan);
-  /* Delete any duplicates for obvious performance reasons. */
-  auto where = std::unique(maplevels.begin(), maplevels.end());
-  maplevels.erase(where, maplevels.end());
-
-#ifdef DEBUG_SHOW_MAPLEVELS
-  for (int i = 0; i < maplevels.count(); ++i) {
-    map_level_t& ml = maplevels[i];
-    qDebug() << ml.bits << ml.level << ml.useBaseMap;
-  }
-#endif
+  const auto it = familyStyles.constFind(family);
+  return it != familyStyles.constEnd() ? *it : builtin;
 }
 
 quint8 CMapIMG::scale2bits(const QPointF& scale) {
@@ -1389,20 +964,8 @@ void CMapIMG::draw(IDrawContext::buffer_t& buf) /* override */
 
   quint8 bits = scale2bits(bufferScale);
 
-  QVector<map_level_t>::const_iterator maplevel = maplevels.constEnd();
-  do {
-    --maplevel;
-    if (bits >= maplevel->bits) {
-      break;
-    }
-  } while (maplevel != maplevels.constBegin());
-
-  qreal u1 = qMin(buf.ref1.x(), buf.ref4.x());
-  qreal u2 = qMax(buf.ref2.x(), buf.ref3.x());
-  qreal v1 = qMax(buf.ref1.y(), buf.ref2.y());
-  qreal v2 = qMin(buf.ref4.y(), buf.ref3.y());
-
-  QRectF viewport(u1, v1, u2 - u1, v2 - v1);
+  // one longitude range each side of 180°
+  const QVector<QRectF> viewports = IDrawContext::viewports(buf);
   QVector<QRectF> rectPois;
 
   polygons.clear();
@@ -1410,6 +973,10 @@ void CMapIMG::draw(IDrawContext::buffer_t& buf) /* override */
   pois.clear();
   points.clear();
   labels.clear();
+  const QFont& mapFont = CMainWindow::self().getMapFont();
+  for (size_t type = 0; type < labelFonts.size(); ++type) {
+    labelFonts[type] = labelFont(mapFont, static_cast<qint32>(type));
+  }
 
   /**
      convertRad2Px() converts positions into screen coordinates. However the painter
@@ -1457,7 +1024,59 @@ void CMapIMG::draw(IDrawContext::buffer_t& buf) /* override */
 
     if (ok) {
       try {
-        loadVisibleData(false, polygons, polylines, points, pois, maplevel->level, viewport, ctx);
+        CGarminImg::filter_t filter;
+        filter.points = getShowPOIs();
+        filter.polylines = getShowPolylines();
+        filter.polygons = getShowPolygons();
+        img.load(bits, viewports, filter, [this]() { return map->needsRedraw(); }, polygons, polylines, points, pois);
+#if defined(DEBUG_SHOW_SECTION_BORDERS) || defined(DEBUG_SHOW_SUBDIV_BORDERS)
+        // An aborted load is drawn again; its borders would show subdivisions not loaded.
+        for (const CGarminImg::subfile_desc_t& subfile : img.getSubfiles()) {
+          if (map->needsRedraw()) {
+            break;
+          }
+          if (!CGarminImg::isInView(subfile.area, viewports)) {
+            continue;
+          }
+#ifdef DEBUG_SHOW_SECTION_BORDERS
+          for (const CGarminImg::subdiv_desc_t& subdiv : subfile.subdivs) {
+            if (qint32(subdiv.level) != CGarminImg::level(subfile, bits) ||
+                !CGarminImg::isInView(subdiv.area, viewports)) {
+              continue;
+            }
+            const QRectF& a = subdiv.area;
+            qreal u[2] = {a.left(), a.right()};
+            qreal v[2] = {a.top(), a.bottom()};
+
+            QPolygonF poly;
+            poly << a.bottomLeft() << a.bottomRight() << a.topRight() << a.topLeft();
+
+            map->convertRad2PxShape(poly);
+
+            ctx.set_stroke_width(2);
+            ctx.set_stroke_style(BLRgba32(0xFFFF00FFu));  // magenta
+            ctx.stroke_polygon(toBLPoints(poly), static_cast<size_t>(poly.size()));
+          }
+#endif
+#ifdef DEBUG_SHOW_SUBDIV_BORDERS
+          QPointF p1 = subfile.area.bottomLeft();
+          QPointF p2 = subfile.area.bottomRight();
+          QPointF p3 = subfile.area.topRight();
+          QPointF p4 = subfile.area.topLeft();
+
+          map->convertRad2Px(p1);
+          map->convertRad2Px(p2);
+          map->convertRad2Px(p3);
+          map->convertRad2Px(p4);
+
+          QPolygonF poly;
+          poly << p1 << p2 << p3 << p4;
+          ctx.set_stroke_width(1);
+          ctx.set_stroke_style(BLRgba32(0xFF000000u));  // black
+          ctx.stroke_polygon(toBLPoints(poly), static_cast<size_t>(poly.size()));
+#endif
+        }
+#endif
       } catch (const std::bad_alloc&) {
         qWarning() << "GarminIMG: Allocation error. Abort map rendering.";
         ok = false;
@@ -1472,6 +1091,9 @@ void CMapIMG::draw(IDrawContext::buffer_t& buf) /* override */
     }
     if (ok && !map->needsRedraw()) {
       drawPoints(ctx, points, rectPois);
+    }
+    if (ok && !map->needsRedraw() && bufferScale.x() < kLightSectorThreshold) {
+      drawLightSectors(ctx, pois);
     }
     if (ok && !map->needsRedraw()) {
       drawPois(ctx, pois, rectPois);
@@ -1494,329 +1116,9 @@ void CMapIMG::draw(IDrawContext::buffer_t& buf) /* override */
   buf.image.convertTo(QImage::Format_ARGB32);
 }
 
-void CMapIMG::loadVisibleData(bool fast, polytype_t& polygons, polytype_t& polylines, pointtype_t& points,
-                              pointtype_t& pois, unsigned level, const QRectF& viewport, BLContext& ctx) {
-#ifndef Q_OS_WIN32
-  CFileExt file(filename);
-  if (!file.open(QIODevice::ReadOnly)) {
-    return;
-  }
-#endif
-
-  for (const subfile_desc_t& subfile : std::as_const(subfiles)) {
-    //        qDebug() << "-------";
-    //        qDebug() << (viewport.topLeft() * RAD_TO_DEG) << (viewport.bottomRight() * RAD_TO_DEG);
-    //        qDebug() << (subfile.area.topLeft() * RAD_TO_DEG) << (subfile.area.bottomRight() * RAD_TO_DEG);
-    //        qDebug() << subfile.area.intersects(viewport);
-
-    if (!subfile.area.intersects(viewport)) {
-      continue;
-    }
-
-    if (map->needsRedraw()) {
-      break;
-    }
-
-#ifdef Q_OS_WIN32
-    CFileExt file(filename);
-    if (!file.open(QIODevice::ReadOnly)) {
-      return;
-    }
-#endif
-
-    QByteArray rgndata;
-    readFile(file, subfile.parts["RGN"].offset, subfile.parts["RGN"].size, rgndata);
-
-    // qDebug() << "rgn range" << Qt::hex << subfile.parts["RGN"].offset << (subfile.parts["RGN"].offset +
-    // subfile.parts["RGN"].size);
-
-    const QVector<subdiv_desc_t>& subdivs = subfile.subdivs;
-    // collect polylines
-    for (const subdiv_desc_t& subdiv : subdivs) {
-      // if(subdiv.level == level) qDebug() << "subdiv:" << subdiv.level << level <<  subdiv.area << viewport <<
-      // subdiv.area.intersects(viewport);
-      if (subdiv.level != level || !subdiv.area.intersects(viewport)) {
-        continue;
-      }
-      if (map->needsRedraw()) {
-        break;
-      }
-      loadSubDiv(file, subdiv, subfile.strtbl, rgndata, fast, viewport, polylines, polygons, points, pois);
-
-#ifdef DEBUG_SHOW_SECTION_BORDERS
-      const QRectF& a = subdiv.area;
-      qreal u[2] = {a.left(), a.right()};
-      qreal v[2] = {a.top(), a.bottom()};
-
-      QPolygonF poly;
-      poly << a.bottomLeft() << a.bottomRight() << a.topRight() << a.topLeft();
-
-      map->convertRad2Px(poly);
-
-      ctx.set_stroke_width(2);
-      ctx.set_stroke_style(BLRgba32(0xFFFF00FFu));  // magenta
-      ctx.stroke_polygon(toBLPoints(poly), static_cast<size_t>(poly.size()));
-#endif  // DEBUG_SHOW_SECTION_BORDERS
-    }
-
-#ifdef DEBUG_SHOW_SUBDIV_BORDERS
-    QPointF p1 = subfile.area.bottomLeft();
-    QPointF p2 = subfile.area.bottomRight();
-    QPointF p3 = subfile.area.topRight();
-    QPointF p4 = subfile.area.topLeft();
-
-    map->convertRad2Px(p1);
-    map->convertRad2Px(p2);
-    map->convertRad2Px(p3);
-    map->convertRad2Px(p4);
-
-    QPolygonF poly;
-    poly << p1 << p2 << p3 << p4;
-    ctx.set_stroke_width(1);
-    ctx.set_stroke_style(BLRgba32(0xFF000000u));  // black
-    ctx.stroke_polygon(toBLPoints(poly), static_cast<size_t>(poly.size()));
-#endif  // DEBUG_SHOW_SUBDIV_BORDERS
-
-#ifdef Q_OS_WIN32
-    file.close();
-#else
-    file.free();
-#endif
-  }
-
-#ifndef Q_OS_WIN32
-  file.close();
-#endif
-}
-
-void CMapIMG::loadSubDiv(CFileExt& file, const subdiv_desc_t& subdiv, IGarminStrTbl* strtbl, const QByteArray& rgndata,
-                         bool fast, const QRectF& viewport, polytype_t& polylines, polytype_t& polygons,
-                         pointtype_t& points, pointtype_t& pois) {
-  if (subdiv.rgn_start == subdiv.rgn_end && !subdiv.lengthPolygons2 && !subdiv.lengthPolylines2 &&
-      !subdiv.lengthPoints2) {
-    return;
-  }
-  // fprintf(stderr, "loadSubDiv\n");
-  //      qDebug() << "---------" << file.fileName() << "---------";
-
-  const quint8* pRawData = reinterpret_cast<const quint8*>(rgndata.constData());
-
-  quint32 opnt = 0, oidx = 0, opline = 0, opgon = 0;
-  quint32 objCnt = subdiv.hasIdxPoints + subdiv.hasPoints + subdiv.hasPolylines + subdiv.hasPolygons;
-
-  const quint16* pOffset = reinterpret_cast<const quint16*>(pRawData + subdiv.rgn_start);
-
-  // test for points
-  if (subdiv.hasPoints) {
-    opnt = (objCnt - 1) * sizeof(quint16) + subdiv.rgn_start;
-  }
-  // test for indexed points
-  if (subdiv.hasIdxPoints) {
-    if (opnt) {
-      oidx = gar_load(uint16_t, *pOffset);
-      oidx += subdiv.rgn_start;
-      ++pOffset;
-    } else {
-      oidx = (objCnt - 1) * sizeof(quint16) + subdiv.rgn_start;
-    }
-  }
-  // test for polylines
-  if (subdiv.hasPolylines) {
-    if (opnt || oidx) {
-      opline = gar_load(uint16_t, *pOffset);
-      opline += subdiv.rgn_start;
-      ++pOffset;
-    } else {
-      opline = (objCnt - 1) * sizeof(quint16) + subdiv.rgn_start;
-    }
-  }
-  // test for polygons
-  if (subdiv.hasPolygons) {
-    if (opnt || oidx || opline) {
-      opgon = gar_load(uint16_t, *pOffset);
-      opgon += subdiv.rgn_start;
-      ++pOffset;
-    } else {
-      opgon = (objCnt - 1) * sizeof(quint16) + subdiv.rgn_start;
-    }
-  }
-
-#ifdef DEBUG_SHOW_POLY_DATA
-  qDebug() << "--- Subdivision" << subdiv.n << "---";
-  qDebug() << "address:" << Qt::hex << subdiv.rgn_start << "- " << subdiv.rgn_end;
-  qDebug() << "points:            " << Qt::hex << opnt;
-  qDebug() << "indexed points:    " << Qt::hex << oidx;
-  qDebug() << "polylines:         " << Qt::hex << opline;
-  qDebug() << "polygons:          " << Qt::hex << opgon;
-#endif  // DEBUG_SHOW_POLY_DATA
-
-  CGarminPolygon p;
-
-  // decode points
-  if (subdiv.hasPoints && !fast && getShowPOIs()) {
-    const quint8* pData = pRawData + opnt;
-    const quint8* pEnd = pRawData + (oidx ? oidx : opline ? opline : opgon ? opgon : subdiv.rgn_end);
-    while (pData < pEnd) {
-      CGarminPoint p;
-      pData += p.decode(subdiv.iCenterLng, subdiv.iCenterLat, subdiv.shift, pData);
-
-      // skip points outside our current viewport
-      if (!viewport.contains(p.pos)) {
-        continue;
-      }
-
-      if (strtbl) {
-        p.isLbl6 ? strtbl->get(file, p.lbl_ptr, IGarminStrTbl::poi, p.labels)
-                 : strtbl->get(file, p.lbl_ptr, IGarminStrTbl::norm, p.labels);
-      }
-
-      points.push_back(p);
-    }
-  }
-
-  // decode indexed points
-  if (subdiv.hasIdxPoints && !fast && getShowPOIs()) {
-    const quint8* pData = pRawData + oidx;
-    const quint8* pEnd = pRawData + (opline ? opline : opgon ? opgon : subdiv.rgn_end);
-    while (pData < pEnd) {
-      CGarminPoint p;
-      pData += p.decode(subdiv.iCenterLng, subdiv.iCenterLat, subdiv.shift, pData);
-
-      // skip points outside our current viewport
-      if (!viewport.contains(p.pos)) {
-        continue;
-      }
-
-      if (strtbl) {
-        p.isLbl6 ? strtbl->get(file, p.lbl_ptr, IGarminStrTbl::poi, p.labels)
-                 : strtbl->get(file, p.lbl_ptr, IGarminStrTbl::norm, p.labels);
-      }
-
-      pois.push_back(p);
-    }
-  }
-
-  // decode polylines
-  if (subdiv.hasPolylines && !fast && getShowPolylines()) {
-    CGarminPolygon::cnt = 0;
-    const quint8* pData = pRawData + opline;
-    const quint8* pEnd = pRawData + (opgon ? opgon : subdiv.rgn_end);
-    while (pData < pEnd) {
-      pData += p.decode(subdiv.iCenterLng, subdiv.iCenterLat, subdiv.shift, true, pData, pEnd);
-
-      // skip points outside our current viewport
-      if (isCompletelyOutside(p.pixel, viewport)) {
-        continue;
-      }
-
-      if (strtbl && !p.lbl_in_NET && p.lbl_info) {
-        strtbl->get(file, p.lbl_info, IGarminStrTbl::norm, p.labels);
-      } else if (strtbl && p.lbl_in_NET && p.lbl_info) {
-        strtbl->get(file, p.lbl_info, IGarminStrTbl::net, p.labels);
-      }
-
-      polylines.push_back(p);
-    }
-  }
-
-  // decode polygons
-  if (subdiv.hasPolygons && getShowPolygons()) {
-    CGarminPolygon::cnt = 0;
-    const quint8* pData = pRawData + opgon;
-    const quint8* pEnd = pRawData + subdiv.rgn_end;
-
-    while (pData < pEnd) {
-      pData += p.decode(subdiv.iCenterLng, subdiv.iCenterLat, subdiv.shift, false, pData, pEnd);
-
-      // skip points outside our current viewport
-      if (isCompletelyOutside(p.pixel, viewport)) {
-        continue;
-      }
-
-      if (strtbl && !p.lbl_in_NET && p.lbl_info && !fast) {
-        strtbl->get(file, p.lbl_info, IGarminStrTbl::norm, p.labels);
-      } else if (strtbl && p.lbl_in_NET && p.lbl_info && !fast) {
-        strtbl->get(file, p.lbl_info, IGarminStrTbl::net, p.labels);
-      }
-      polygons.push_back(p);
-    }
-  }
-
-  //         qDebug() << "--- Subdivision" << subdiv.n << "---";
-  //         qDebug() << "adress:" << Qt::hex << subdiv.rgn_start << "- " << subdiv.rgn_end;
-  //         qDebug() << "polyg off: " << Qt::hex << subdiv.offsetPolygons2;
-  //         qDebug() << "polyg len: " << Qt::hex << subdiv.lengthPolygons2 << dec << subdiv.lengthPolygons2;
-  //         qDebug() << "polyg end: " << Qt::hex << subdiv.lengthPolygons2 + subdiv.offsetPolygons2;
-  //         qDebug() << "polyl off: " << Qt::hex << subdiv.offsetPolylines2;
-  //         qDebug() << "polyl len: " << Qt::hex << subdiv.lengthPolylines2 << dec << subdiv.lengthPolylines2;
-  //         qDebug() << "polyl end: " << Qt::hex << subdiv.lengthPolylines2 + subdiv.offsetPolylines2;
-  //         qDebug() << "point off: " << Qt::hex << subdiv.offsetPoints2;
-  //         qDebug() << "point len: " << Qt::hex << subdiv.lengthPoints2 << dec << subdiv.lengthPoints2;
-  //         qDebug() << "point end: " << Qt::hex << subdiv.lengthPoints2 + subdiv.offsetPoints2;
-
-  if (subdiv.lengthPolygons2 && getShowPolygons()) {
-    const quint8* pData = pRawData + subdiv.offsetPolygons2;
-    const quint8* pEnd = pData + subdiv.lengthPolygons2;
-    while (pData < pEnd) {
-      //             qDebug() << "rgn offset:" << Qt::hex << (rgnoff + (pData - pRawData));
-      pData += p.decode2(subdiv.iCenterLng, subdiv.iCenterLat, subdiv.shift, false, pData, pEnd);
-
-      // skip points outside our current viewport
-      if (isCompletelyOutside(p.pixel, viewport)) {
-        continue;
-      }
-
-      if (strtbl && !p.lbl_in_NET && p.lbl_info && !fast) {
-        strtbl->get(file, p.lbl_info, IGarminStrTbl::norm, p.labels);
-      }
-
-      polygons.push_back(p);
-    }
-  }
-
-  if (subdiv.lengthPolylines2 && !fast && getShowPolylines()) {
-    const quint8* pData = pRawData + subdiv.offsetPolylines2;
-    const quint8* pEnd = pData + subdiv.lengthPolylines2;
-    while (pData < pEnd) {
-      //             qDebug() << "rgn offset:" << Qt::hex << (rgnoff + (pData - pRawData));
-      pData += p.decode2(subdiv.iCenterLng, subdiv.iCenterLat, subdiv.shift, true, pData, pEnd);
-
-      // skip points outside our current viewport
-      if (isCompletelyOutside(p.pixel, viewport)) {
-        continue;
-      }
-
-      if (strtbl && !p.lbl_in_NET && p.lbl_info) {
-        strtbl->get(file, p.lbl_info, IGarminStrTbl::norm, p.labels);
-      }
-
-      polylines.push_back(p);
-    }
-  }
-
-  if (subdiv.lengthPoints2 && !fast && getShowPOIs()) {
-    const quint8* pData = pRawData + subdiv.offsetPoints2;
-    const quint8* pEnd = pData + subdiv.lengthPoints2;
-    while (pData < pEnd) {
-      CGarminPoint p;
-      //             qDebug() << "rgn offset:" << Qt::hex << (rgnoff + (pData - pRawData));
-      pData += p.decode2(subdiv.iCenterLng, subdiv.iCenterLat, subdiv.shift, pData, pEnd);
-
-      // skip points outside our current viewport
-      if (!viewport.contains(p.pos)) {
-        continue;
-      }
-
-      if (strtbl) {
-        p.isLbl6 ? strtbl->get(file, p.lbl_ptr, IGarminStrTbl::poi, p.labels)
-                 : strtbl->get(file, p.lbl_ptr, IGarminStrTbl::norm, p.labels);
-      }
-      pois.push_back(p);
-    }
-  }
-}
-
 void CMapIMG::drawPolygons(BLContext& ctx, polytype_t& lines) {
+  // one draw order for all families: the image's first TYP's
+  const auto& polygonDrawOrder = base.polygonDrawOrder;
   const bool night = CMainWindow::self().isNight();
 
   // QPainter::drawPolygon fills using the odd-even rule; Blend2D defaults to non-zero.
@@ -1832,9 +1134,9 @@ void CMapIMG::drawPolygons(BLContext& ctx, polytype_t& lines) {
 
   // Bucket the polygon indices by type once, so each draw-order pass visits only the
   // polygons of its type instead of scanning the whole list once per type.
-  QHash<quint32, QVector<qsizetype> > byType;
+  QHash<quint32, QMap<quint16, QVector<qsizetype> > > byType;
   for (qsizetype i = 0; i < lines.size(); ++i) {
-    byType[lines[i].type].push_back(i);
+    byType[lines[i].type][lines[i].family].push_back(i);
   }
 
   // Fallback for types that have geometry but no matching property (magenta hatch,
@@ -1848,51 +1150,54 @@ void CMapIMG::drawPolygons(BLContext& ctx, polytype_t& lines) {
       continue;
     }
 
-    const auto propIt = polygonProperties.constFind(type);
-    const CGarminTyp::polygon_property& property =
-        (propIt != polygonProperties.constEnd()) ? propIt.value() : unknownProperty;
-    if (!property.known) {
-      qDebug() << "unknown polygon" << Qt::hex << type;
-    }
-
-    const QBrush& brush = night ? property.brushNight : property.brushDay;
-
-    // Configure the fill style once per type. Solid colours map directly; texture
-    // images and hatch patterns are realised as a repeating BLPattern. The pattern's
-    // pixel data (tile) must outlive every fill that uses it, hence the outer scope.
-    BLPattern pattern;
-    if (brush.style() == Qt::SolidPattern) {
-      ctx.set_fill_style(toBLColor(brush.color()));
-    } else {
-      const QImage tile = brushToTile(brush);
-      // Owning copy so the pattern's pixels outlive this per-type scope and any
-      // deferred fills that reference it (see toOwnedBLImage()).
-      const BLImage tileBL = toOwnedBLImage(tile);
-      if (!tileBL.is_empty()) {
-        pattern.set_image(tileBL);
-        pattern.set_extend_mode(BL_EXTEND_MODE_REPEAT);
-        // REPEAT makes only the fractional offset matter; fmod keeps the translation small
-        // so we don't lose sub-pixel precision at high zoom.
-        pattern.translate(std::fmod(anchorPx.x(), tile.width()), std::fmod(anchorPx.y(), tile.height()));
-        ctx.set_fill_style(pattern);
-      } else {
-        ctx.set_fill_style(toBLColor(brush.color()));
+    for (auto group = bucket->constBegin(); group != bucket->constEnd(); ++group) {
+      const auto& polygonProperties = styleOf(group.key()).polygonProperties;
+      const auto propIt = polygonProperties.constFind(type);
+      const CGarminTyp::polygon_property& property =
+          (propIt != polygonProperties.constEnd()) ? propIt.value() : unknownProperty;
+      if (!property.known) {
+        qDebug() << "unknown polygon" << Qt::hex << type;
       }
-    }
 
-    const bool hasOutline = applyPen(ctx, property.pen);
+      const QBrush& brush = night ? property.brushNight : property.brushDay;
 
-    for (const qsizetype idx : *bucket) {
-      QPolygonF& poly = lines[idx].pixel;
-      map->convertRad2Px(poly);
+      // Configure the fill style once per type. Solid colours map directly; texture
+      // images and hatch patterns are realised as a repeating BLPattern. The pattern's
+      // pixel data (tile) must outlive every fill that uses it, hence the outer scope.
+      BLPattern pattern;
+      if (brush.style() == Qt::SolidPattern) {
+        ctx.set_fill_style(toBLColor(brush.color()));
+      } else {
+        const QImage tile = brushToTile(brush);
+        // Owning copy so the pattern's pixels outlive this per-type scope and any
+        // deferred fills that reference it (see toOwnedBLImage()).
+        const BLImage tileBL = toOwnedBLImage(tile);
+        if (!tileBL.is_empty()) {
+          pattern.set_image(tileBL);
+          pattern.set_extend_mode(BL_EXTEND_MODE_REPEAT);
+          // REPEAT makes only the fractional offset matter; fmod keeps the translation small
+          // so we don't lose sub-pixel precision at high zoom.
+          pattern.translate(std::fmod(anchorPx.x(), tile.width()), std::fmod(anchorPx.y(), tile.height()));
+          ctx.set_fill_style(pattern);
+        } else {
+          ctx.set_fill_style(toBLColor(brush.color()));
+        }
+      }
 
-      // Blend2D treats a polygon as implicitly closed, matching the closed BLPath used
-      // before; stroke_polygon adds the closing edge just like QPainter::drawPolygon.
-      const BLPoint* pts = toBLPoints(poly);
-      const size_t n = static_cast<size_t>(poly.size());
-      ctx.fill_polygon(pts, n);
-      if (hasOutline) {
-        ctx.stroke_polygon(pts, n);
+      const bool hasOutline = applyPen(ctx, property.pen);
+
+      for (const qsizetype idx : *group) {
+        QPolygonF& poly = lines[idx].pixel;
+        map->convertRad2PxShape(poly);
+
+        // Blend2D treats a polygon as implicitly closed, matching the closed BLPath used
+        // before; stroke_polygon adds the closing edge just like QPainter::drawPolygon.
+        const BLPoint* pts = toBLPoints(poly);
+        const size_t n = static_cast<size_t>(poly.size());
+        ctx.fill_polygon(pts, n);
+        if (hasOutline) {
+          ctx.stroke_polygon(pts, n);
+        }
       }
     }
   }
@@ -1906,135 +1211,204 @@ void CMapIMG::drawPolylines(BLContext& ctx, polytype_t& lines, const QPointF& sc
   font.setPointSize(9);
   font.setBold(false);
 
-  QVector<qreal> lengths;
-  lengths.reserve(100);
-
-  QHash<quint32, QList<quint32> > dict;
+  // the lines by type and family: key (family << 32) | type
+  QHash<quint64, QList<quint32> > dict;
   for (int i = 0; i < lines.count(); ++i) {
-    dict[lines[i].type].push_back(i);
+    dict[(quint64(lines[i].family) << 32) | lines[i].type].push_back(i);
+  }
+  const auto propertiesOf = [this](quint64 key) -> const QMap<quint32, CGarminTyp::polyline_property>& {
+    return styleOf(quint16(key >> 32)).polylineProperties;
+  };
+
+  auto drawTypes = [&](const QList<quint64>& keys) {
+    for (quint64 key : keys) {
+      const quint32 type = quint32(key);
+      const auto& polylineProperties = propertiesOf(key);
+      const auto prop = polylineProperties.constFind(type);
+      if (prop == polylineProperties.constEnd()) {
+        continue;
+      }
+      const CGarminTyp::polyline_property& property = *prop;
+
+      const auto it = dict.constFind(key);
+      if (it == dict.constEnd()) {
+        continue;
+      }
+      const QList<quint32>& indices = *it;
+
+      if (property.hasPixmap) {
+        const BLImage& pixmap = night ? property.imgNight : property.imgDay;
+
+        ctx.save();
+        ctx.set_pattern_quality(BL_PATTERN_QUALITY_NEAREST);
+        for (quint32 idx : indices) {
+          CGarminPolygon& item = lines[idx];
+          QPolygonF& poly = item.pixel;
+          const int size = poly.size();
+
+          if (size < 2) {
+            continue;
+          }
+
+          map->convertRad2PxShape(poly);
+
+          if (scale.x() < kLineLabelThreshold && property.labelType != CGarminTyp::eNone) {
+            QFont f(font);
+            switch (property.labelType) {
+              case CGarminTyp::eSmall:
+                f.setPointSize(font.pointSize() - 2);
+                break;
+              case CGarminTyp::eLarge:
+                f.setPointSize(font.pointSize() + 2);
+                break;
+              default:;
+            }
+
+            collectText(item, poly, f, night ? property.colorLabelNight : property.colorLabelDay,
+                        scale.x() >= kShortLabelThreshold);
+          }
+
+          drawBitmapLine(ctx, poly, pixmap);
+        }
+        ctx.restore();
+      } else {
+        // First run: the background (border) line for bordered types, otherwise the
+        // line itself. Either way the labels are collected here.
+        const QPen& pen = property.hasBorder ? (night ? property.penBorderNight : property.penBorderDay)
+                                             : (night ? property.penLineNight : property.penLineDay);
+        const bool stroke = applyPen(ctx, pen);
+        for (quint32 idx : indices) {
+          drawLine(ctx, lines[idx], stroke, property, font, scale);
+        }
+      }
+    }
+
+    // 2nd run to draw the foreground lines over their borders.
+    for (quint64 key : keys) {
+      const quint32 type = quint32(key);
+      const auto& polylineProperties = propertiesOf(key);
+      const auto prop = polylineProperties.constFind(type);
+      if (prop == polylineProperties.constEnd()) {
+        continue;
+      }
+      const CGarminTyp::polyline_property& property = *prop;
+
+      const auto it = dict.constFind(key);
+      if (it == dict.constEnd()) {
+        continue;
+      }
+      const QList<quint32>& indices = *it;
+
+      if (property.hasBorder && !property.hasPixmap) {
+        const QPen& pen = night ? property.penLineNight : property.penLineDay;
+        if (applyPen(ctx, pen)) {
+          for (quint32 idx : indices) {
+            drawLine(ctx, lines[idx]);
+          }
+        }
+      }
+    }
+  };
+
+  // Types are drawn in ascending order, 0x01-0x03 last: Garmin draws them over all other lines, and maps put
+  // overlays like cycle routes there.
+  QList<quint64> types = dict.keys();
+  std::sort(types.begin(), types.end(),
+            [](quint64 a, quint64 b) { return quint32(a) != quint32(b) ? quint32(a) < quint32(b) : a < b; });
+
+  // extended lines the TYP does not style: marine lines, drawn from their extra data below all others
+  QList<quint32> marine;
+  for (quint64 key : std::as_const(types)) {
+    if (CGarminMarine::isMarineLine(quint32(key)) && !propertiesOf(key).contains(quint32(key))) {
+      marine << dict[key];
+    }
+  }
+  if (!marine.isEmpty()) {
+    drawMarineLines(ctx, lines, marine, font, scale);
   }
 
-  QMap<quint32, CGarminTyp::polyline_property>::iterator props = polylineProperties.begin();
-  QMap<quint32, CGarminTyp::polyline_property>::iterator end = polylineProperties.end();
-  for (; props != end; ++props) {
-    const quint32& type = props.key();
-    const CGarminTyp::polyline_property& property = props.value();
+  const auto top = std::stable_partition(types.begin(), types.end(),
+                                         [](quint64 key) { return quint32(key) < 0x01 || quint32(key) > 0x03; });
+  const QList<quint64> topTypes(top, types.end());
+  types.resize(std::distance(types.begin(), top));
+  drawTypes(types);
+  drawTypes(topTypes);
+}
 
-    const auto it = dict.constFind(type);
-    if (it == dict.constEnd()) {
+void CMapIMG::drawMarineLines(BLContext& ctx, polytype_t& lines, const QList<quint32>& indices, const QFont& font,
+                              const QPointF& scale) {
+  // BaseCamp 4.7.5, sampled: colour index of the extra data
+  static const QRgb colours[16] = {0x727267, 0x2ba3f8, 0x6ade60, 0xbff4f4, 0xfc484d, 0xe828e4, 0xfdea5d, 0xfd9b4e,
+                                   0x171715, 0x8ce8f8, 0xad8e5b, 0xdbfdf4, 0xc6f1c0, 0xfcbef8, 0xe0d99e, 0xf0f0e8};
+  // style bits 0-1: solid, short dashes, long dash short gap, long dashes
+  static const QVector<double> dashes[4] = {{}, {3.0, 3.0}, {7.0, 2.0}, {8.0, 4.0}};
+  constexpr qreal kTickSpacing = 6.0;
+  constexpr qreal kTickLength = 3.0;
+
+  for (quint32 idx : indices) {
+    CGarminPolygon& item = lines[idx];
+    QPolygonF& poly = item.pixel;
+    if (poly.size() < 2) {
       continue;
     }
-    const QList<quint32>& indices = *it;
+    map->convertRad2PxShape(poly);
 
-    if (property.hasPixmap) {
-      const BLImage& pixmap = night ? property.imgNight : property.imgDay;
-      const qreal h = pixmap.height();
+    const CGarminMarine marine = CGarminMarine::decode(item.type, CGarminMarine::Kind::eLine, item.extra);
+    QRgb rgb = colours[0];
+    if (!marine.isEmpty() && marine.colour != 0) {
+      rgb = colours[marine.colour & 0x0F];
+    } else if ((item.type & 0x1FF00) == 0x10300) {
+      // depth lines without a colour are blue, contours black, line 0x105xx pink
+      rgb = colours[1];
+    } else if (item.type >= 0x10105 && item.type <= 0x10107) {
+      rgb = colours[8];
+    } else if ((item.type & 0x1FF00) == 0x10500) {
+      rgb = 0xfcbef8;
+    }
 
-      for (quint32 idx : indices) {
-        CGarminPolygon& item = lines[idx];
-        QPolygonF& poly = item.pixel;
-        const int size = poly.size();
+    ctx.set_stroke_width(1.0);
+    ctx.set_stroke_caps(BL_STROKE_CAP_BUTT);
+    ctx.set_stroke_join(BL_STROKE_JOIN_ROUND);
+    ctx.set_stroke_dash_array(BLArray<double>());
+    ctx.set_stroke_style(BLRgba32(0xFF000000u | rgb));
+    ctx.stroke_path(dashedPath(poly, dashes[marine.lineStyle & 0x03]));
 
-        if (size < 2) {
+    // ticks: 0x10 on one side, 0x20 on the other, 0x30 both
+    const quint8 ticks = (marine.lineStyle >> 4) & 0x03;
+    if (ticks != 0) {
+      BLPath path;
+      qreal carry = kTickSpacing / 2;
+      for (qsizetype i = 0; i + 1 < poly.size(); ++i) {
+        const QPointF d = poly[i + 1] - poly[i];
+        const qreal len = qSqrt(d.x() * d.x() + d.y() * d.y());
+        if (len < 0.5) {
           continue;
         }
-
-        map->convertRad2Px(poly);
-
-        lengths.resize(0);
-        lengths.reserve(size);
-
-        qreal u1 = poly[0].x();
-        qreal v1 = poly[0].y();
-        for (int i = 1; i < size; ++i) {
-          qreal u2 = poly[i].x();
-          qreal v2 = poly[i].y();
-
-          qreal segLength = qSqrt((u2 - u1) * (u2 - u1) + (v2 - v1) * (v2 - v1));
-          lengths << segLength;
-
-          u1 = u2;
-          v1 = v2;
+        const QPointF n(-d.y() / len, d.x() / len);
+        // ticks at carry, carry + spacing, ... below len
+        const qint32 count = carry < len ? qint32(qFloor((len - carry) / kTickSpacing)) + 1 : 0;
+        for (qint32 k = 0; k < count; ++k) {
+          const qreal s = carry + k * kTickSpacing;
+          const QPointF p = poly[i] + d * (s / len);
+          const QPointF a = (ticks & 0x01) ? p + n * kTickLength : p;
+          const QPointF b = (ticks & 0x02) ? p - n * kTickLength : p;
+          path.move_to(a.x(), a.y());
+          path.line_to(b.x(), b.y());
         }
-
-        if (scale.x() < kStreetNameThreshold && property.labelType != CGarminTyp::eNone) {
-          QFont f(font);
-          switch (property.labelType) {
-            case CGarminTyp::eSmall:
-              f.setPointSize(font.pointSize() - 2);
-              break;
-            case CGarminTyp::eLarge:
-              f.setPointSize(font.pointSize() + 2);
-              break;
-            default:;
-          }
-
-          collectText(item, poly, f, h, night ? property.colorLabelNight : property.colorLabelDay);
-        }
-
-        // Lay the pixmap along each straight segment of the polyline. The arc-length
-        // breakpoints used to coincide with the polyline vertices, so we can index
-        // the vertices directly instead of re-walking a QPainterPath.
-        for (int i = 0; i + 1 < size; ++i) {
-          const qreal segLength = lengths.at(i);
-          if (segLength < 1.0) {
-            continue;
-          }
-
-          const QPointF& p1 = poly[i];
-          const QPointF& p2 = poly[i + 1];
-          const double angle = std::atan2(p2.y() - p1.y(), p2.x() - p1.x());
-
-          const BLImage seg = img2line(pixmap, static_cast<int>(segLength));
-          if (seg.is_empty()) {
-            continue;
-          }
-
-          ctx.save();
-          ctx.translate(p1.x(), p1.y());
-          ctx.rotate(angle);
-          ctx.blit_image(BLPoint(0.0, -h / 2.0), seg);
-          ctx.restore();
-        }
+        // the next tick continues the spacing across the vertex
+        carry = carry + count * kTickSpacing - len;
       }
-    } else {
-      // First run: the background (border) line for bordered types, otherwise the
-      // line itself. Either way the labels are collected here.
-      const QPen& pen = property.hasBorder ? (night ? property.penBorderNight : property.penBorderDay)
-                                           : (night ? property.penLineNight : property.penLineDay);
-      const bool stroke = applyPen(ctx, pen);
-      const int lineWidth = pen.width();
-
-      for (quint32 idx : indices) {
-        drawLine(ctx, lines[idx], stroke, lineWidth, property, font, scale);
-      }
+      ctx.stroke_path(path);
     }
-  }
 
-  // 2nd run to draw the foreground lines over their borders.
-  for (props = polylineProperties.begin(); props != end; ++props) {
-    const quint32& type = props.key();
-    const CGarminTyp::polyline_property& property = props.value();
-
-    const auto it = dict.constFind(type);
-    if (it == dict.constEnd()) {
-      continue;
-    }
-    const QList<quint32>& indices = *it;
-
-    if (property.hasBorder && !property.hasPixmap) {
-      const QPen& pen = night ? property.penLineNight : property.penLineDay;
-      if (applyPen(ctx, pen)) {
-        for (quint32 idx : indices) {
-          drawLine(ctx, lines[idx]);
-        }
-      }
+    if (scale.x() < kLineLabelThreshold && item.hasLabel()) {
+      collectText(item, poly, font, Qt::black, scale.x() >= kShortLabelThreshold);
     }
   }
 }
 
-void CMapIMG::drawLine(BLContext& ctx, CGarminPolygon& l, bool stroke, int lineWidth,
-                       const CGarminTyp::polyline_property& property, const QFont& font, const QPointF& scale) {
+void CMapIMG::drawLine(BLContext& ctx, CGarminPolygon& l, bool stroke, const CGarminTyp::polyline_property& property,
+                       const QFont& font, const QPointF& scale) {
   QPolygonF& poly = l.pixel;
   const int size = poly.size();
 
@@ -2042,9 +1416,9 @@ void CMapIMG::drawLine(BLContext& ctx, CGarminPolygon& l, bool stroke, int lineW
     return;
   }
 
-  map->convertRad2Px(poly);
+  map->convertRad2PxShape(poly);
 
-  if (scale.x() < kStreetNameThreshold && property.labelType != CGarminTyp::eNone) {
+  if (scale.x() < kLineLabelThreshold && property.labelType != CGarminTyp::eNone) {
     QFont f(font);
     switch (property.labelType) {
       case CGarminTyp::eSmall:
@@ -2056,8 +1430,8 @@ void CMapIMG::drawLine(BLContext& ctx, CGarminPolygon& l, bool stroke, int lineW
       default:;
     }
 
-    collectText(l, poly, f, lineWidth,
-                CMainWindow::self().isNight() ? property.colorLabelNight : property.colorLabelDay);
+    collectText(l, poly, f, CMainWindow::self().isNight() ? property.colorLabelNight : property.colorLabelDay,
+                scale.x() >= kShortLabelThreshold);
   }
 
   if (stroke) {
@@ -2074,11 +1448,16 @@ void CMapIMG::drawLine(BLContext& ctx, const CGarminPolygon& l) {
   ctx.stroke_polyline(toBLPoints(poly), static_cast<size_t>(poly.size()));
 }
 
-void CMapIMG::collectText(const CGarminPolygon& item, const QPolygonF& line, const QFont& font, qint32 lineWidth,
-                          const QColor& color) {
+void CMapIMG::collectText(const CGarminPolygon& item, const QPolygonF& line, const QFont& font, const QColor& color,
+                          bool shortName) {
+  // BaseCamp leaves minor contours and boundaries unlabelled zoomed out
+  if (shortName && (item.type == 0x20 || item.type == 0x1c)) {
+    return;
+  }
+
   QString str;
   if (item.hasLabel()) {
-    str = item.getLabelText();
+    str = shortName ? item.getShortText() : item.getLabelText();
   }
 
   if (str.isEmpty()) {
@@ -2089,19 +1468,25 @@ void CMapIMG::collectText(const CGarminPolygon& item, const QPolygonF& line, con
   tp.polyline = line;
   tp.font = font;
   tp.text = str;
-  tp.lineWidth = lineWidth;
   tp.color = color;
-
-  const int size = line.size();
-  for (int i = 1; i < size; ++i) {
-    const QPointF& p1 = line[i - 1];
-    const QPointF& p2 = line[i];
-    qreal dx = p2.x() - p1.x();
-    qreal dy = p2.y() - p1.y();
-    tp.lengths << qSqrt(dx * dx + dy * dy);
-  }
+  tp.shield = IGarminStrTbl::shieldCode(item.labels.first());
 
   textpaths << tp;
+}
+
+bool CMapIMG::overlapsLabel(const QPainterPath& outline, const QList<QPainterPath>& placed) const {
+  const QRectF bounds = outline.boundingRect();
+  for (const strlbl_t& label : labels) {
+    if (bounds.intersects(label.rect) && outline.intersects(QRectF(label.rect))) {
+      return true;
+    }
+  }
+  for (const QPainterPath& other : placed) {
+    if (bounds.intersects(other.boundingRect()) && outline.intersects(other)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool CMapIMG::intersectsWithExistingLabel(const QRect& rect) const {
@@ -2114,20 +1499,50 @@ bool CMapIMG::intersectsWithExistingLabel(const QRect& rect) const {
   return false;
 }
 
-void CMapIMG::addLabel(const CGarminPoint& pt, const QRect& rect, const CGarminTyp::point_property& property,
+void CMapIMG::addLabel(const CGarminPoint& pt, const QRectF& symbol, const CGarminTyp::point_property& property,
                        bool isNight) {
-  QString str;
-  if (pt.hasLabel()) {
-    str = pt.getLabelText();
+  if (property.labelType == CGarminTyp::eNone || !pt.hasLabel()) {
+    return;
+  }
+  const QString str = pt.getLabelText();
+  FontGlyphs& fg = fontGlyphsFor(labelFonts[property.labelType]);
+  const qint32 ascent = qCeil(fg.raw.ascent());
+  const qint32 height = ascent + qCeil(fg.raw.descent());
+  const QRect box = CGarminPoint::labelBox(pt.pos, symbol, QSize(qCeil(textAdvance(fg, str)), height));
+  const QRect rect = box.adjusted(-2, -2, 2, 2);
+  if (intersectsWithExistingLabel(rect)) {
+    return;
   }
 
   labels.push_back(strlbl_t());
   strlbl_t& strlbl = labels.last();
-  strlbl.pt = pt.pos.toPoint();
+  strlbl.pen = QPoint(box.left(), box.top() + ascent);
   strlbl.str = str;
   strlbl.rect = rect;
   strlbl.property = property;
   strlbl.isNight = isNight;
+}
+
+bool CMapIMG::drawSymbol(BLContext& ctx, const CGarminPoint& pt, const CGarminTyp::point_property& property,
+                         QVector<QRectF>& rectPois, bool night) {
+  const bool marine = CMarineSymbol::hasSymbol(pt.type);
+  if (!marine && !CPoiSymbol::hasSymbol(pt.type)) {
+    return false;
+  }
+  const QRectF area = (marine ? CMarineSymbol::bounds(pt.type) : CPoiSymbol::bounds(pt.type)).translated(pt.pos);
+  if (isCluttered(rectPois, area)) {
+    blitBullet(ctx, pt.pos.x() - 4, pt.pos.y() - 4);
+    return true;
+  }
+  if (marine) {
+    CMarineSymbol::draw(ctx, pt.pos, pt.type, CGarminMarine::decode(pt.type, CGarminMarine::Kind::ePoint, pt.extra));
+  } else {
+    CPoiSymbol::draw(ctx, pt.pos, pt.type);
+  }
+  if (CMainWindow::self().isPoiText()) {
+    addLabel(pt, area, property, night);
+  }
+  return true;
 }
 
 void CMapIMG::drawPoints(BLContext& ctx, pointtype_t& pts, QVector<QRectF>& rectPois) {
@@ -2135,17 +1550,26 @@ void CMapIMG::drawPoints(BLContext& ctx, pointtype_t& pts, QVector<QRectF>& rect
   static const CGarminTyp::point_property unknownProperty;
   pointtype_t::iterator pt = pts.begin();
   while (pt != pts.end()) {
+    const auto& pointProperties = styleOf(pt->family).pointProperties;
     map->convertRad2Px(pt->pos);
 
     const auto propIt = pointProperties.constFind(pt->type);
     const CGarminTyp::point_property& property =
         (propIt != pointProperties.constEnd()) ? propIt.value() : unknownProperty;
 
+    if (propIt == pointProperties.constEnd() && drawSymbol(ctx, *pt, property, rectPois, night)) {
+      ++pt;
+      continue;
+    }
+
     const BLImage& icon = night ? property.imgNight : property.imgDay;
     const QSizeF size(icon.width(), icon.height());
+    const QRectF area(pt->pos - QPointF(size.width() / 2, size.height() / 2), size);
 
-    if (isCluttered(rectPois, QRectF(pt->pos, size))) {
-      if (size.width() <= 8 && size.height() <= 8) {
+    // an icon of up to 8x8 px is drawn even where cluttered, and blocks no other
+    const bool small = size.width() <= 8 && size.height() <= 8;
+    if (isCluttered(rectPois, area, !small)) {
+      if (small) {
         blitIcon(ctx, pt->pos.x() - (size.width() / 2), pt->pos.y() - (size.height() / 2), icon);
       } else {
         blitBullet(ctx, pt->pos.x() - 4, pt->pos.y() - 4);
@@ -2156,18 +1580,71 @@ void CMapIMG::drawPoints(BLContext& ctx, pointtype_t& pts, QVector<QRectF>& rect
 
     blitIcon(ctx, pt->pos.x() - (size.width() / 2), pt->pos.y() - (size.height() / 2), icon);
 
-    if (CMainWindow::self().isPoiText() && property.labelType != CGarminTyp::eNone) {
-      // calculate bounding rectangle with a border of 2 px
-      QRect rect = fm.boundingRect(pt->labels.join(" "));
-      rect.adjust(0, 0, 4, 4);
-      rect.moveCenter(pt->pos.toPoint());
-
-      // if no intersection was found, add label to list
-      if (!intersectsWithExistingLabel(rect)) {
-        addLabel(*pt, rect, property, night);
-      }
+    if (CMainWindow::self().isPoiText()) {
+      addLabel(*pt, area, property, night);
     }
     ++pt;
+  }
+}
+
+void CMapIMG::drawLightSectors(BLContext& ctx, const pointtype_t& pts) {
+  // one radius for all arcs, whatever the sector's range (IHO S-4 B-470); white drawn yellow as on multicoloured charts
+  constexpr qreal kRadius = 0.2 * 1852.0;  // [m]
+  static const QRgb colours[8] = {0, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xffff00, 0xee82ee, 0xffc200};
+  static const QVector<double> kLimitDash = {4.0, 4.0};
+
+  for (const CGarminPoint& pt : pts) {
+    if ((pt.type & 0x1FF00) != 0x10100 || pt.extra.isEmpty()) {
+      continue;
+    }
+    const CGarminMarine marine = CGarminMarine::decode(pt.type, CGarminMarine::Kind::ePoint, pt.extra);
+    if (marine.lights.size() < 2) {
+      continue;
+    }
+
+    QPointF centre = pt.pos;
+    QPointF north(pt.pos.x(), pt.pos.y() + kRadius / 6378137.0);
+    map->convertRad2Px(centre);
+    map->convertRad2Px(north);
+    const qreal radius = QLineF(centre, north).length();
+
+    // a sector's limits are bearings seen from seaward: the arc lies on the opposite side of the light
+    const auto at = [&](qreal bearing, qreal r) {
+      const qreal a = qDegreesToRadians(bearing + 180.0);
+      return QPointF(centre.x() + r * qSin(a), centre.y() - r * qCos(a));
+    };
+
+    BLPath limits;
+    for (qsizetype i = 0; i < marine.lights.size(); ++i) {
+      const CGarminMarine::light_t& light = marine.lights[i];
+      if (light.colour == 0) {
+        continue;
+      }
+      const qreal start = light.angle;
+      qreal end = marine.lights[(i + 1) % marine.lights.size()].angle;
+      if (end <= start) {
+        end += 360.0;
+      }
+
+      QPolygonF arc;
+      const qint32 steps = qMax(1, qCeil((end - start) / 2.0));
+      for (qint32 k = 0; k < steps; ++k) {
+        arc << at(start + (end - start) * k / steps, radius);
+      }
+      arc << at(end, radius);
+      ctx.set_stroke_width(4.0);
+      ctx.set_stroke_caps(BL_STROKE_CAP_BUTT);
+      ctx.set_stroke_style(BLRgba32(0xFF000000u | colours[light.colour & 0x07]));
+      ctx.stroke_polyline(toBLPoints(arc), static_cast<size_t>(arc.size()));
+
+      for (qreal b : {start, end}) {
+        const QPointF p = at(b, radius);
+        limits.add_path(dashedPath(QPolygonF({centre, p}), kLimitDash));
+      }
+    }
+    ctx.set_stroke_width(1.0);
+    ctx.set_stroke_style(BLRgba32(0xFF808080u));
+    ctx.stroke_path(limits);
   }
 }
 
@@ -2175,16 +1652,25 @@ void CMapIMG::drawPois(BLContext& ctx, pointtype_t& pts, QVector<QRectF>& rectPo
   const bool night = CMainWindow::self().isNight();
   static const CGarminTyp::point_property unknownProperty;
   for (CGarminPoint& pt : pts) {
+    const auto& pointProperties = styleOf(pt.family).pointProperties;
     map->convertRad2Px(pt.pos);
 
     const auto propIt = pointProperties.constFind(pt.type);
     const CGarminTyp::point_property& property =
         (propIt != pointProperties.constEnd()) ? propIt.value() : unknownProperty;
+
+    if (propIt == pointProperties.constEnd() && drawSymbol(ctx, pt, property, rectPois, night)) {
+      continue;
+    }
+
     const BLImage& icon = night ? property.imgNight : property.imgDay;
     const QSizeF size(icon.width(), icon.height());
+    const QRectF area(pt.pos - QPointF(size.width() / 2, size.height() / 2), size);
 
-    if (isCluttered(rectPois, QRectF(pt.pos, size))) {
-      if (size.width() <= 8 && size.height() <= 8) {
+    // an icon of up to 8x8 px is drawn even where cluttered, and blocks no other
+    const bool small = size.width() <= 8 && size.height() <= 8;
+    if (isCluttered(rectPois, area, !small)) {
+      if (small) {
         blitIcon(ctx, pt.pos.x() - (size.width() / 2), pt.pos.y() - (size.height() / 2), icon);
       } else {
         blitBullet(ctx, pt.pos.x() - 4, pt.pos.y() - 4);
@@ -2195,186 +1681,258 @@ void CMapIMG::drawPois(BLContext& ctx, pointtype_t& pts, QVector<QRectF>& rectPo
     blitIcon(ctx, pt.pos.x() - (size.width() / 2), pt.pos.y() - (size.height() / 2), icon);
 
     if (CMainWindow::self().isPoiText()) {
-      // calculate bounding rectangle with a border of 2 px
-      QRect rect = fm.boundingRect(pt.labels.join(" "));
-      rect.adjust(0, 0, 4, 4);
-      rect.moveCenter(pt.pos.toPoint());
-
-      // if no intersection was found, add label to list
-      if (!intersectsWithExistingLabel(rect)) {
-        addLabel(pt, rect, property, night);
-      }
+      addLabel(pt, area, property, night);
     }
   }
 }
 
 void CMapIMG::drawLabels(BLContext& ctx, const QVector<strlbl_t>& lbls) {
-  // See drawText(): non-zero winding for glyph outlines and the unioned halo.
+  // See drawText(): non-zero winding for glyph outlines and the stroked halo.
   ctx.set_fill_rule(BL_FILL_RULE_NON_ZERO);
-
-  QFont f = CMainWindow::self().getMapFont();
-  QVector<QFont> fonts(8, f);
-  fonts[CGarminTyp::eSmall].setPointSize(f.pointSize() - 2);
-  fonts[CGarminTyp::eLarge].setPointSize(f.pointSize() + 2);
 
   const BLRgba32 halo = toBLColor(Qt::white);
 
   for (const strlbl_t& lbl : lbls) {
-    const int type = lbl.property.labelType;
-    FontGlyphs& fg = fontGlyphsFor(fonts[type]);
-
-    // Match CDraw::text()'s placement: centre the metrics bounding box on the anchor and
-    // use its top-left as the baseline-left pen origin.
-    QRect r = QFontMetrics(fonts[type]).boundingRect(lbl.str);
-    r.moveCenter(lbl.pt);
-
+    FontGlyphs& fg = fontGlyphsFor(labelFonts[lbl.property.labelType]);
     const GlyphPaths run = buildTextRun(fg, lbl.str);
     const BLRgba32 fill = toBLColor(lbl.isNight ? lbl.property.colorLabelNight : lbl.property.colorLabelDay);
-    fillGlyphRun(ctx, run, BLPoint(r.left(), r.top()), fill, halo);
+    fillGlyphRun(ctx, run, BLPoint(lbl.pen.x(), lbl.pen.y()), fill, halo);
   }
 }
 
 void CMapIMG::drawText(BLContext& ctx) {
   // Glyph outlines want non-zero winding (drawPolygons leaves the context on even-odd), and
-  // the cached halo is a union of offset copies that only fills correctly under non-zero.
+  // the cached halo is a stroke that only fills correctly under non-zero.
   ctx.set_fill_rule(BL_FILL_RULE_NON_ZERO);
 
+  // outlines of the street names placed so far
+  QList<QPainterPath> placed;
+
   for (const textpath_t& textpath : std::as_const(textpaths)) {
-    QPainterPath path;
-    QFont font = textpath.font;
-    QFontMetricsF fm(font);
-
-    path.addPolygon(textpath.polyline);
-
-    // get path length and string length
-    qreal length = qAbs(path.length());
-    qreal width = fm.size(Qt::TextSingleLine, textpath.text).width();
-
-    // adjust font size until string fits into polyline
-    while (width > (length * 0.7)) {
-      font.setPointSize(font.pointSize() - 1);
-      fm = QFontMetricsF(font);
-      width = fm.size(Qt::TextSingleLine, textpath.text).width();
-
-      if ((font.pointSize() < 6)) {
-        break;
-      }
-    }
-
-    // no way to draw a readable string - skip
-    if ((font.pointSize() < 6)) {
+    if (textpath.shield != 0) {
+      drawShield(ctx, textpath, placed);
       continue;
     }
 
-    fm = QFontMetricsF(font);
-    // Layout still uses QFontMetricsF (above); glyph outlines are rasterised by Blend2D from
-    // QRawFont (cached across frames), keeping Qt's font matching at the same resolved size.
-    // Glyph ids for the whole label are looked up once here rather than per character.
+    const QFont& font = textpath.font;
+    const QFontMetricsF fm(font);
+    // Letters are set one by one, so the label is as wide as their advances add up to, which can be more than
+    // the advance of the whole text.
+    const QString& text = textpath.text;
+    QVector<qreal> advances;
+    advances.reserve(text.size());
+    qreal width = 0;
+    for (const QChar& c : text) {
+      advances << fm.horizontalAdvance(c);
+      width += advances.last();
+    }
+
+    // The label goes on the line's longest stretch without a sharp bend, or not at all.
+    QPolygonF stretch;
+    const qreal length = longestStraightStretch(textpath.polyline, stretch);
+    if (length < width) {
+      continue;
+    }
+
+    QPainterPath path;
+    path.addPolygon(stretch);
+
+    // Glyph outlines are rasterised by Blend2D from QRawFont (cached across frames), keeping
+    // Qt's font matching at the same resolved size. Glyph ids are looked up once per label.
     FontGlyphs& fg = fontGlyphsFor(font);
     const QList<quint32> glyphIds = fg.raw.glyphIndexesForString(textpath.text);
     const BLRgba32 fill = toBLColor(textpath.color);
     const BLRgba32 halo = toBLColor(Qt::white);
 
-    // adjust exact offset to first half of segment
-    const QVector<qreal>& lengths = textpath.lengths;
-    const qreal ref = (length - width) / 2;
-    qreal offset = 0;
+    // vertical middle of the text on the line; glyphs sit on their baseline
+    const qreal baselineShift = (fm.ascent() - fm.descent()) / 2;
 
-    for (int i = 0; i < lengths.size(); ++i) {
-      const qreal d = lengths[i];
+    // centre the label on the stretch
+    qreal offset = (length - width) / 2;
 
-      if ((offset + d / 2) >= ref) {
-        offset = ref;
-        break;
-      }
-      if ((offset + d) >= ref) {
-        offset += d / 2;
-        break;
-      }
-      offset += d;
-    }
-
-    // get starting angle of first two letters
-    const QString& text = textpath.text;
-    qreal percent1 = offset / length;
-    qreal percent2 = (offset + fm.size(Qt::TextSingleLine, text.left(2)).width()) / length;
-
-    QPointF point1 = path.pointAtPercent(percent1);
-    QPointF point2 = path.pointAtPercent(percent2);
-
-    // flip path if string start is E->W direction
-    // this helps, sometimes, in 50 % of the cases :)
-    if (point2.x() - point1.x() < 0) {
+    // Read left to right; within kLabelVertical of vertical the label keeps the direction of its line. The label is
+    // centred, so reversing keeps its place.
+    QPointF point1 = path.pointAtPercent(offset / length);
+    QPointF point2 = path.pointAtPercent((offset + width) / length);
+    const qreal dx = point2.x() - point1.x();
+    const qreal dy = point2.y() - point1.y();
+    const bool vertical = qAbs(dx) <= qAbs(dy) * qTan(qDegreesToRadians(kLabelVertical));
+    if (!vertical && dx < 0) {
       path = path.toReversed();
     }
 
-    // draw string letter by letter and adjust angle
-    const int size = text.size();
-    percent2 = offset / length;
+    // A name that would overlap a point label or another name is dropped.
+    const QPainterPath outline = labelOutline(path, offset / length, (offset + width) / length, fm.height());
+    if (overlapsLabel(outline, placed)) {
+      continue;
+    }
+    placed << outline;
+
+    // place the string letter by letter, each turned to its stretch of the line
+    const qsizetype size = qMin(text.size(), glyphIds.size());
+    qreal percent2 = offset / length;
     point2 = path.pointAtPercent(percent2);
 
-    for (int i = 0; i < size; ++i) {
-      // percent1 = percent2;
-      percent2 = (offset + fm.size(Qt::TextSingleLine, text[i]).width()) / length;
+    QVector<QPointF> origins(size);
+    QVector<qreal> angles(size);
+    for (qsizetype i = 0; i < size; ++i) {
+      percent2 = (offset + advances[i]) / length;
 
       point1 = point2;
       point2 = path.pointAtPercent(percent2);
 
-      // BLContext::rotate() takes radians; atan2() also resolves the quadrant the old
-      // qAtan()+180 fix-up handled by hand.
-      const qreal angle = std::atan2(point2.y() - point1.y(), point2.x() - point1.x());
+      origins[i] = point1;
+      // BLContext::rotate() takes radians
+      angles[i] = std::atan2(point2.y() - point1.y(), point2.x() - point1.x());
 
-      ctx.save();
-      ctx.translate(point1.x(), point1.y());
-      ctx.rotate(angle);
-      ctx.translate(0, -(textpath.lineWidth + 2));
+      offset += advances[i];
+    }
 
-      if (i < glyphIds.size()) {
-        fillGlyphRun(ctx, glyphPathsFor(fg, glyphIds[i]), BLPoint(0, 0), fill, halo);
+    // all halos before any letter, so no halo covers its neighbour letter
+    for (const bool letters : {false, true}) {
+      ctx.set_fill_style(letters ? fill : halo);
+      for (qsizetype i = 0; i < size; ++i) {
+        const GlyphPaths& gp = glyphPathsFor(fg, glyphIds[i]);
+        ctx.save();
+        ctx.translate(origins[i].x(), origins[i].y());
+        ctx.rotate(angles[i]);
+        ctx.translate(0, baselineShift);
+        ctx.fill_path(letters ? gp.glyph : gp.halo);
+        ctx.restore();
       }
-
-      ctx.restore();
-
-      offset += fm.size(Qt::TextSingleLine, text[i]).width();
     }
   }
 }
 
+void CMapIMG::drawShield(BLContext& ctx, const textpath_t& textpath, QList<QPainterPath>& placed) {
+  const QFontMetricsF fm(textpath.font);
+  const qreal pad = 3;
+  const qreal h = fm.height() + 2;
+  qreal w = fm.horizontalAdvance(textpath.text) + 2 * pad;
+  if (textpath.shield == 0x03) {
+    // round: an ellipse needs room left and right of the text
+    w = qMax(w * 1.3, h);
+  }
+
+  QPolygonF stretch;
+  const qreal length = longestStraightStretch(textpath.polyline, stretch);
+  if (length < w) {
+    return;
+  }
+  QPainterPath path;
+  path.addPolygon(stretch);
+  const QPointF centre = path.pointAtPercent(0.5);
+  const QRectF box(centre.x() - w / 2, centre.y() - h / 2, w, h);
+
+  QPainterPath outline;
+  outline.addRect(box);
+  if (overlapsLabel(outline, placed)) {
+    return;
+  }
+  placed << outline;
+
+  // the shields' look, from BaseCamp; map symbols, not themed UI colours
+  const BLRgba32 white(0xFFFFFFFF);
+  const BLRgba32 black(0xFF000000);
+  const BLRgba32 blue(0xFF2F6CA8);
+  const BLRgba32 red(0xFFD7262E);
+  BLRgba32 text = black;
+
+  // the polylines leave their pen on the context: a dash pattern, caps and join
+  ctx.save();
+  ctx.set_stroke_dash_array(BLArray<double>());
+  ctx.set_stroke_caps(BL_STROKE_CAP_BUTT);
+  ctx.set_stroke_join(BL_STROKE_JOIN_MITER_CLIP);
+  ctx.set_stroke_width(1);
+  ctx.set_stroke_style(black);
+  switch (textpath.shield) {
+    case 0x01:  // interstate: red top, blue below, both rounded on the outside
+      ctx.fill_round_rect(box.x(), box.y(), w, h, h / 4, h / 4, red);
+      ctx.fill_round_rect(box.x(), box.y() + h / 3, w, h - h / 3, h / 4, h / 4, blue);
+      ctx.fill_rect(BLRect(box.x(), box.y() + h / 3, w, h / 4), blue);
+      text = white;
+      break;
+    case 0x02:  // shield
+      ctx.fill_round_rect(box.x(), box.y(), w, h, h / 4, h / 4, white);
+      ctx.stroke_round_rect(box.x(), box.y(), w, h, h / 4);
+      break;
+    case 0x03:  // round
+      ctx.fill_ellipse(centre.x(), centre.y(), w / 2, h / 2, white);
+      ctx.stroke_ellipse(centre.x(), centre.y(), w / 2, h / 2);
+      break;
+    case 0x04:  // hbox: blue, red bars top and bottom
+      ctx.fill_rect(BLRect(box.x(), box.y(), w, h), blue);
+      ctx.fill_rect(BLRect(box.x(), box.y(), w, 2), red);
+      ctx.fill_rect(BLRect(box.x(), box.bottom() - 2, w, 2), red);
+      text = white;
+      break;
+    case 0x05:  // box: white, black bars top and bottom
+      ctx.fill_rect(BLRect(box.x(), box.y(), w, h), white);
+      ctx.stroke_rect(box.x(), box.y(), w, h);
+      ctx.fill_rect(BLRect(box.x(), box.y(), w, 2), black);
+      ctx.fill_rect(BLRect(box.x(), box.bottom() - 2, w, 2), black);
+      break;
+    default:  // oval
+      ctx.fill_round_rect(box.x(), box.y(), w, h, h / 2, h / 2, white);
+      ctx.stroke_round_rect(box.x(), box.y(), w, h, h / 2);
+  }
+
+  FontGlyphs& fg = fontGlyphsFor(textpath.font);
+  const GlyphPaths run = buildTextRun(fg, textpath.text);
+  const qreal textWidth = fm.horizontalAdvance(textpath.text);
+  const BLPoint base(centre.x() - textWidth / 2, centre.y() + (fm.ascent() - fm.descent()) / 2);
+  ctx.set_fill_style(text);
+  ctx.fill_path(base, run.glyph);
+  ctx.restore();
+}
+
 void CMapIMG::getToolTip(const QPoint& px, QString& infotext) const /* override */
 {
-  QString str;
+  QList<info_t> infos;
+  getInfoPoints(points, px, infos);
+  getInfoPoints(pois, px, infos);
+  getInfoPolylines(px, infos);
+  // areas only when nothing closer has a name or a text
+  const auto tells = [](const info_t& info) {
+    return !info.heading.isEmpty() || std::any_of(info.lines.cbegin(), info.lines.cend(),
+                                                  [](const QString& line) { return !line.isEmpty() && line != "-"; });
+  };
+  if (std::none_of(infos.cbegin(), infos.cend(), tells)) {
+    getInfoPolygons(px, infos);
+  }
 
-  // Append every value of a dict (skipping the "-" placeholder) as newline-separated lines.
-  const auto appendValues = [&str](const QMultiMap<QString, QString>& dict) {
-    for (const QString& value : dict.values()) {
-      if (value == "-") {
+  // one block per object: its type's name in bold, then its texts, each once; a block shown before is skipped
+  QStringList blocks;
+  for (const info_t& info : std::as_const(infos)) {
+    QStringList shown;
+    QStringList lines;
+    for (const QString& line : info.lines) {
+      if (line.isEmpty() || line == "-" || shown.contains(line)) {
         continue;
       }
-      if (!str.isEmpty()) {
-        str += "\n";
-      }
-      str += value;
+      shown << line;
+      lines << line.toHtmlEscaped();
     }
-  };
-
-  QMultiMap<QString, QString> dict;
-  getInfoPoints(points, px, dict);
-  getInfoPoints(pois, px, dict);
-  getInfoPolylines(px, dict);
-  appendValues(dict);
-
-  // Fall back to polygon (area) info only when nothing closer was found.
-  if (str.isEmpty()) {
-    dict.clear();
-    getInfoPolygons(px, dict);
-    appendValues(dict);
+    // a type without a name gives no heading; a block with neither heading nor text is left out
+    if (info.heading.isEmpty() && lines.isEmpty()) {
+      continue;
+    }
+    QStringList parts;
+    if (!info.heading.isEmpty()) {
+      parts << "<b>" + info.heading.toHtmlEscaped() + "</b>";
+    }
+    parts << lines;
+    const QString block = parts.join("<br>");
+    if (!blocks.contains(block)) {
+      blocks << block;
+    }
+  }
+  if (blocks.isEmpty()) {
+    return;
   }
 
-  if (!infotext.isEmpty() && !str.isEmpty()) {
-    infotext += "\n" + str;
-  } else {
-    infotext += str;
-  }
+  QString str = "<p style='margin:0'>" + blocks.join("</p><p style='margin:6px 0 0 0'>") + "</p>";
+  infotext += infotext.isEmpty() ? str : "<hr>" + str;
 }
 
 void CMapIMG::findPOICloseBy(const QPoint& pt, IPoiItem& poi) const /*override;*/
@@ -2386,12 +1944,25 @@ void CMapIMG::findPOICloseBy(const QPoint& pt, IPoiItem& poi) const /*override;*
         QPointF radPos = point.pos;
         map->convertPx2Rad(radPos);
         poi.pos = radPos;
-        if (!point.labels.isEmpty()) {
-          poi.name = point.labels.first();
-          poi.desc = point.getLabelText();
-        } else {
+        // a waypoint made from the POI keeps its address and phone; the description is rich text
+        QStringList lines;
+        if (point.hasLabel()) {
+          lines << point.getLabelText();
+        }
+        const QString address = point.getAddressText();
+        if (!address.isEmpty()) {
+          lines << address.split('\n');
+        }
+        for (QString& line : lines) {
+          line = line.toHtmlEscaped();
+        }
+        poi.desc = lines.join("<br>\n");
+        poi.name = point.getName();
+        if (poi.name.isEmpty()) {
+          const auto& pointProperties = styleOf(point.family).pointProperties;
           if (pointProperties.contains(point.type)) {
-            poi.name = pointProperties[point.type].strings[selectedLanguage != NOIDX ? selectedLanguage : 0];
+            const CGarminTyp::point_property& property = pointProperties[point.type];
+            poi.name = CGarminTyp::name(property.strings, property.firstLanguage, typLanguage);
           } else {
             poi.name = QString(" (%1)").arg(point.type, 2, 16, QChar('0'));
           }
@@ -2402,33 +1973,32 @@ void CMapIMG::findPOICloseBy(const QPoint& pt, IPoiItem& poi) const /*override;*
   }
 }
 
-void CMapIMG::getInfoPoints(const pointtype_t& points, const QPoint& pt, QMultiMap<QString, QString>& dict) const {
+void CMapIMG::getInfoPoints(const pointtype_t& points, const QPoint& pt, QList<info_t>& infos) const {
   for (const CGarminPoint& point : points) {
     QPoint x = pt - QPoint(point.pos.x(), point.pos.y());
     if (x.manhattanLength() < 10) {
-      if (point.hasLabel()) {
-        dict.insert(tr("Point of Interest"), point.getLabelText());
-      } else {
-        if (pointProperties.contains(point.type)) {
-          dict.insert(tr("Point of Interest"),
-                      pointProperties[point.type].strings[selectedLanguage != NOIDX ? selectedLanguage : 0]);
-        } else {
-          dict.insert(tr("Point of Interest"), QString(" (%1)").arg(point.type, 2, 16, QChar('0')));
-        }
+      // the type's name above the label and marine data
+      QString heading;
+      const auto& pointProperties = styleOf(point.family).pointProperties;
+      if (pointProperties.contains(point.type)) {
+        const CGarminTyp::point_property& property = pointProperties[point.type];
+        heading = CGarminTyp::name(property.strings, property.firstLanguage, typLanguage);
       }
+      infos << info_t{heading, point.getInfoText().split('\n')};
     }
   }
 }
 
-void CMapIMG::getInfoPolylines(const QPoint& pt, QMultiMap<QString, QString>& dict) const {
+void CMapIMG::getInfoPolylines(const QPoint& pt, QList<info_t>& infos) const {
   PJ_UV p1, p2;         // the two points of the polyline close to pt
   qreal u;              // ratio u the tangent point will divide d_p1_p2
   qreal shortest = 20;  // shortest distance so far
 
   QPointF resPt = pt;
-  QString key;
   QStringList value;
+  QStringList shown;  // labels of the lines in value
   quint32 type = 0;
+  quint16 family = 0;
 
   bool found = false;
 
@@ -2466,16 +2036,20 @@ void CMapIMG::getInfoPolylines(const QPoint& pt, QMultiMap<QString, QString>& di
 
       if (distance < shortest) {
         type = line.type;
+        family = line.family;
         value.clear();
-        value << (line.hasLabel() ? line.getLabelText() : "-");
+        shown.clear();
+        const QString text = line.getInfoText(shown);
+        value << (text.isEmpty() ? QString("-") : text);
 
         resPt.setX(x);
         resPt.setY(y);
         shortest = distance;
         found = true;
       } else if (distance == shortest) {
-        if (line.hasLabel()) {
-          value << line.getLabelText();
+        const QString text = line.getInfoText(shown);
+        if (!text.isEmpty()) {
+          value << text;
         }
       }
     }
@@ -2487,24 +2061,21 @@ void CMapIMG::getInfoPolylines(const QPoint& pt, QMultiMap<QString, QString>& di
     return;
   }
 
-  if (selectedLanguage != NOIDX) {
-    key = polylineProperties[type].strings[selectedLanguage];
-  }
-
-  if (!key.isEmpty()) {
-    dict.insert(key + QString("(%1)").arg(type, 2, 16, QChar('0')), value.join("\n"));
-  } else {
-    if (polylineProperties[type].strings.isEmpty()) {
-      dict.insert(tr("Unknown") + QString("(%1)").arg(type, 2, 16, QChar('0')), value.join("\n"));
-    } else {
-      dict.insert(polylineProperties[type].strings[0] + QString("(%1)").arg(type, 2, 16, QChar('0')), value.join("\n"));
-    }
-  }
+  const CGarminTyp::polyline_property& property = styleOf(family).polylineProperties[type];
+  infos << info_t{CGarminTyp::name(property.strings, property.firstLanguage, typLanguage),
+                  value.join("\n").split('\n')};
 
   //    pt = resPt.toPoint();
 }
 
-void CMapIMG::getInfoPolygons(const QPoint& pt, QMultiMap<QString, QString>& dict) const {
+void CMapIMG::getInfoPolygons(const QPoint& pt, QList<info_t>& infos) const {
+  // an area under pt: its block and its place in the draw order, higher drawn first, beneath
+  struct hit_t {
+    info_t info;
+    quint32 type;
+    qsizetype rank;
+  };
+  QList<hit_t> hits;
   PJ_UV p1, p2;  // the two points of the polyline close to pt
   const qreal x = pt.x();
   const qreal y = pt.y();
@@ -2527,20 +2098,39 @@ void CMapIMG::getInfoPolygons(const QPoint& pt, QMultiMap<QString, QString>& dic
       }
 
       if (c) {
+        const CGarminTyp::polygon_property& property = styleOf(line.family).polygonProperties[line.type];
+        const QString typName = CGarminTyp::name(property.strings, property.firstLanguage, typLanguage);
+        QStringList lines;
         if (line.labels.size()) {
-          dict.insert(tr("Area"), line.labels.join(" ").simplified());
-        } else {
-          if (selectedLanguage != NOIDX) {
-            if (polygonProperties[line.type].strings[selectedLanguage].size()) {
-              dict.insert(tr("Area"), polygonProperties[line.type].strings[selectedLanguage]);
-            }
-          } else {
-            if (polygonProperties[line.type].strings[0].size()) {
-              dict.insert(tr("Area"), polygonProperties[line.type].strings[0]);
-            }
-          }
+          lines << IGarminStrTbl::displayText(line.labels).simplified();
+        }
+        const QString marine = line.getMarineText(false);
+        if (!marine.isEmpty()) {
+          lines << marine.split('\n');
+        }
+        // the draw order drawPolygons() uses; a type outside it is not drawn
+        const qsizetype rank = base.polygonDrawOrder.indexOf(line.type);
+        if (rank >= 0) {
+          hits << hit_t{{typName, lines}, line.type, rank};
         }
       }
+    }
+  }
+
+  // on top first: a lower rank is drawn later, and of one type the area loaded last
+  std::reverse(hits.begin(), hits.end());
+  std::stable_sort(hits.begin(), hits.end(), [](const hit_t& a, const hit_t& b) { return a.rank < b.rank; });
+
+  // An area without a text tells something only if it refines another area beneath it; the map's
+  // background (0x4b) is none.
+  const auto refines = [&hits](const hit_t& hit) {
+    return std::any_of(hits.cbegin(), hits.cend(),
+                       [&hit](const hit_t& other) { return other.type != 0x4b && other.rank > hit.rank; });
+  };
+
+  for (const hit_t& hit : std::as_const(hits)) {
+    if (!hit.info.lines.isEmpty() || (!hit.info.heading.isEmpty() && hit.type != 0x4b && refines(hit))) {
+      infos << hit.info;
     }
   }
 }
@@ -2560,7 +2150,11 @@ bool CMapIMG::findPolylineCloseBy(const QPointF& pt1, const QPointF& pt2, qint32
     qreal dist2 = GPS_Math_DistPointPolyline(line.pixel, pt2, threshold);
 
     if (dist1 < threshold && dist2 < threshold) {
+      // the line's longitudes may reach beyond ±180°; a track takes them within
       polyline = line.coords;
+      for (QPointF& pt : polyline) {
+        pt.rx() = std::remainder(pt.x(), 2 * M_PI);
+      }
       threshold = qMin(dist1, dist2);
     }
   }
