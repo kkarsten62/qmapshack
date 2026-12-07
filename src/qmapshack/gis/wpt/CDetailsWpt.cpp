@@ -34,13 +34,12 @@
 
 CDetailsWpt::CDetailsWpt(CGisItemWpt& wpt, QWidget* parent) : QDialog(parent), wpt(wpt) {
   setupUi(this);
-  CSvgtIcon::load(labelTainted, "://icons/Tainted.svgt");
   CSvgtIcon::load(labelNogo, "://icons/NoGo.svgt");
   photoAlbum->hide();
 
   setupGui();
 
-  toolLock->setDisabled(wpt.isOnDevice());
+  toolReadOnly->setDisabled(wpt.isOnDevice());
 
   connect(labelPosition, &QLabel::linkActivated, this,
           static_cast<void (CDetailsWpt::*)(const QString&)>(&CDetailsWpt::slotLinkActivated));
@@ -56,7 +55,7 @@ CDetailsWpt::CDetailsWpt(CGisItemWpt& wpt, QWidget* parent) : QDialog(parent), w
   connect(lineName, &CLineEdit::textEdited, this, &CDetailsWpt::slotNameChanged);
   connect(lineName, &CLineEdit::editingFinished, this, &CDetailsWpt::slotNameChangeFinished);
   connect(toolIcon, &QToolButton::clicked, this, &CDetailsWpt::slotChangeIcon);
-  connect(toolLock, &QToolButton::toggled, this, &CDetailsWpt::slotChangeReadOnlyMode);
+  connect(toolReadOnly, &QToolButton::toggled, this, &CDetailsWpt::slotChangeReadOnlyMode);
 
   connect(listHistory, &CHistoryListWidget::sigChanged, this, &CDetailsWpt::setupGui);
 
@@ -82,14 +81,16 @@ void CDetailsWpt::setupGui() {
 
   bool isReadOnly = wpt.isReadOnly();
 
-  toolIcon->setIcon(wpt.getIcon());
+  // the disabled button must not gray out the waypoint's icon
+  QIcon icon = wpt.getIcon();
+  icon.addPixmap(icon.pixmap(toolIcon->iconSize()), QIcon::Disabled);
+  toolIcon->setIcon(icon);
+  toolIcon->setEnabled(!isReadOnly);
   toolIcon->setObjectName(wpt.getIconName());
   toolIcon->setToolTip(tr("Select icon"));
   lineName->setReadOnly(isReadOnly);
   lineName->setText(wpt.getName());
   labelPosition->setText(IGisItem::toLink(isReadOnly, "position", strPos, ""));
-
-  labelTainted->setVisible(wpt.isTainted());
 
   QString elevationStr = "----";
   if (wpt.getElevation() != NOINT) {
@@ -118,7 +119,7 @@ void CDetailsWpt::setupGui() {
   textCmtDesc->moveCursor(QTextCursor::Start);
   textCmtDesc->ensureCursorVisible();
 
-  toolLock->setChecked(isReadOnly);
+  toolReadOnly->setChecked(isReadOnly);
   labelNogo->setVisible(wpt.isNogo());
 
   listHistory->setupHistory(wpt);

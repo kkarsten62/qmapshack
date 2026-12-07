@@ -88,7 +88,6 @@ static void addFilterGroup(QTreeWidget* widget, CGisItemTrk& trk, const QString&
 
 CDetailsTrk::CDetailsTrk(CGisItemTrk& trk) : INotifyTrk(CGisItemTrk::eVisualDetails), trk(trk) {
   setupUi(this);
-  CSvgtIcon::load(labelTainted, "://icons/Tainted.svgt");
   CSvgtIcon::load(labelNogo, "://icons/NoGo.svgt");
   QPixmap icon(14, 14);
   const int N = IGisItem::getColorMap().count();
@@ -127,7 +126,7 @@ CDetailsTrk::CDetailsTrk(CGisItemTrk& trk) : INotifyTrk(CGisItemTrk::eVisualDeta
   }
 
   if (trk.isOnDevice()) {
-    toolLock->setDisabled(true);
+    toolReadOnly->setDisabled(true);
   }
 
   SETTINGS;
@@ -145,7 +144,7 @@ CDetailsTrk::CDetailsTrk(CGisItemTrk& trk) : INotifyTrk(CGisItemTrk::eVisualDeta
   connect(checkGraph2, &QCheckBox::clicked, this, &CDetailsTrk::slotShowPlots);
   connect(checkGraph3, &QCheckBox::clicked, this, &CDetailsTrk::slotShowPlots);
 
-  connect(toolLock, &QToolButton::toggled, this, &CDetailsTrk::slotChangeReadOnlyMode);
+  connect(toolReadOnly, &QToolButton::toggled, this, &CDetailsTrk::slotChangeReadOnlyMode);
   connect(textCmtDesc, &QTextBrowser::anchorClicked, this, &CDetailsTrk::slotLinkActivated);
 
   connect(pushSetActivities, &QPushButton::clicked, this, &CDetailsTrk::slotSetActivities);
@@ -447,12 +446,10 @@ void CDetailsTrk::updateData() {
 
   tabWidget->widget(eTabFilter)->setEnabled(!isReadOnly);
 
-  labelTainted->setVisible(trk.isTainted());
-
   labelInfo->setText(trk.getInfo(IGisItem::eFeatureNone));
   widgetSurface->setData(trk.getSurface());
   comboColor->setCurrentIndex(trk.getColorIdx());
-  toolLock->setChecked(isReadOnly);
+  toolReadOnly->setChecked(isReadOnly);
   labelNogo->setVisible(isNogo);
 
   lineName->setText(trk.getName());

@@ -27,18 +27,17 @@
 
 CDetailsRte::CDetailsRte(CGisItemRte& rte, QWidget* parent) : QDialog(parent), rte(rte) {
   setupUi(this);
-  CSvgtIcon::load(labelTainted, "://icons/Tainted.svgt");
   CSvgtIcon::load(labelNogo, "://icons/NoGo.svgt");
 
   setupGui();
 
   if (rte.isOnDevice()) {
-    toolLock->setDisabled(true);
+    toolReadOnly->setDisabled(true);
   }
 
   connect(lineName, &CLineEdit::textEdited, this, &CDetailsRte::slotNameChanged);
   connect(lineName, &CLineEdit::editingFinished, this, &CDetailsRte::slotNameChangeFinished);
-  connect(toolLock, &QToolButton::toggled, this, &CDetailsRte::slotChangeReadOnlyMode);
+  connect(toolReadOnly, &QToolButton::toggled, this, &CDetailsRte::slotChangeReadOnlyMode);
   connect(textCmtDesc, &QTextBrowser::anchorClicked, this,
           static_cast<void (CDetailsRte::*)(const QUrl&)>(&CDetailsRte::slotLinkActivated));
   connect(listHistory, &CHistoryListWidget::sigChanged, this, &CDetailsRte::setupGui);
@@ -54,8 +53,6 @@ void CDetailsRte::setupGui() {
 
   bool isReadOnly = rte.isReadOnly();
   setWindowTitle(rte.getName());
-
-  labelTainted->setVisible(rte.isTainted());
 
   lineName->setText(rte.getName());
   lineName->setReadOnly(isReadOnly);
@@ -91,7 +88,7 @@ void CDetailsRte::setupGui() {
   //        }
   //    }
 
-  toolLock->setChecked(isReadOnly);
+  toolReadOnly->setChecked(isReadOnly);
   labelNogo->setVisible(rte.isNogo());
   listHistory->setupHistory(rte);
   originator = false;
