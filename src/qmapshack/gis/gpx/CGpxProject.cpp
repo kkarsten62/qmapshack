@@ -159,8 +159,7 @@ void CGpxProject::loadGpx(QFile& file, const QString& filename, CGpxProject* pro
   }
 
   if (xmlExtension.namedItem("ql:sortingRoadbook").isElement()) {
-    project->sortingRoadbook =
-        sorting_roadbook_e(xmlExtension.namedItem("ql:sortingRoadbook").toElement().text().toInt());
+    project->detailsSetup = xmlExtension.namedItem("ql:sortingRoadbook").toElement().text().toInt();
   }
 
   if (xmlExtension.namedItem("ql:sortingFolder").isElement()) {
@@ -332,7 +331,7 @@ bool CGpxProject::saveAs(QFile& file, const QString& filename, IGisProject& proj
     {
       QDomElement elem = xmlExt.ownerDocument().createElement("ql:sortingRoadbook");
       xmlExt.appendChild(elem);
-      QDomText text = xmlExt.ownerDocument().createTextNode(QString::number(project.getSortingRoadbook()));
+      QDomText text = xmlExt.ownerDocument().createTextNode(QString::number(project.getDetailsSetup()));
       elem.appendChild(text);
     }
 

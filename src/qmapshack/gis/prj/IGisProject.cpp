@@ -268,10 +268,12 @@ void IGisProject::setLinks(const QList<IGisItem::link_t>& links) {
   setChanged();
 }
 
-void IGisProject::setSortingRoadbook(sorting_roadbook_e s) {
-  changedRoadbookMode = (s != sortingRoadbook);
-  sortingRoadbook = s;
-  if (changedRoadbookMode) {
+void IGisProject::setDetailsSetup(qint32 id) {
+  if (id == detailsSetup) {
+    return;
+  }
+  detailsSetup = id;
+  if (!isOnDevice()) {
     setChanged();
   }
 }
@@ -336,12 +338,9 @@ void IGisProject::updateItems() {
     return;
   }
 
-  if (!changedRoadbookMode) {
-    if ((hashTrkWpt[0] == hashTrkWpt[1]) || (getItemCountByType(IGisItem::eTypeTrk) == 0)) {
-      return;
-    }
+  if ((hashTrkWpt[0] == hashTrkWpt[1]) || (getItemCountByType(IGisItem::eTypeTrk) == 0)) {
+    return;
   }
-  changedRoadbookMode = false;
 
   for (int i = 0; i < childCount(); i++) {
     CGisItemTrk* trk = dynamic_cast<CGisItemTrk*>(child(i));

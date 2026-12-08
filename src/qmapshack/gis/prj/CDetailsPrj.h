@@ -19,7 +19,6 @@
 #ifndef CDETAILSPRJ_H
 #define CDETAILSPRJ_H
 
-#include <QMutex>
 #include <QWidget>
 
 #include "gis/trk/CGisItemTrk.h"
@@ -45,12 +44,20 @@ class CDetailsPrj : public QWidget, public INotifyTrk, private Ui::IDetailsPrj {
  protected:
   void changeEvent(QEvent* e) override;
   void hideEvent(QHideEvent* e) override;
+  void showEvent(QShowEvent* e) override;
+  void resizeEvent(QResizeEvent* e) override;
 
  private slots:
   void slotLinkActivated(const QUrl& url);
   void slotPrint();
   void slotReadOnly(bool on);
-  void slotSortMode(int idx);
+  void slotPartsChanged();
+  void slotSelectSetup(int idx);
+  void slotSaveSetup();
+  void slotSaveSetupAs();
+  void slotRenameSetup();
+  void slotDeleteSetup();
+  void slotResetSetup();
   void slotSetupGui();
 
  private:
@@ -59,12 +66,60 @@ class CDetailsPrj : public QWidget, public INotifyTrk, private Ui::IDetailsPrj {
   /** @param what  the path of the link: description, comment, links or edit for all details */
   void editItem(IGisItem& item, const QString& what);
 
+  /** @brief A part of the page and the checkable widget that switches it */
+  struct part_t {
+    QString id;
+    QWidget* widget;
+  };
+
+  /** @brief A named selection of parts */
+  struct setup_t {
+    /// stored in the project
+    qint32 id;
+    QString name;
+    QString parts;
+  };
+
+  /** @brief The built-in setups with their default parts */
+  static QList<setup_t> fixedSetups();
+  static QList<setup_t> loadUserSetups();
+  static void saveUserSetups(const QList<setup_t>& setups);
+  /** @brief The id is a checksum of the name */
+  static setup_t userSetup(const QString& name, const QString& parts);
+
+  /** @brief Place the groups of the contents in one row, or in two if the page is narrow */
+  void arrangeContents();
+  /** @brief Save a new or changed setup and select it */
+  void saveSetup(const setup_t& setup);
+  /** @brief Fill the combo box and select the setup with the id */
+  void listSetups(qint32 id);
+  /** @brief Mark the selected setup if the selection of parts differs */
+  void markSetup();
+  const setup_t& currentSetup() const { return setups[comboSetup->currentIndex()]; }
+  bool isUserSetup() const;
+  /** @brief True if the switches differ from the selected setup */
+  bool isSetupChanged() const;
+  /** @brief The setup stored in the project */
+  qint32 projectSetup() const;
+  void storeSetup();
+  /** @return an empty string if cancelled or if a fixed setup has the name */
+  QString askSetupName(const QString& title);
+  QString selectedParts() const;
+  void selectParts(const QString& ids);
+  /** @brief Waypoints are only found along the tracks with the correlation */
+  void askForCorrelation();
+
   IGisProject& prj;
   CDiaryTiles* tiles;
 
+  QList<part_t> parts;
+  // in the order of the combo box
+  QList<setup_t> setups;
+
   QTimer* timerUpdateTime;
 
-  QMutex mutex;
+  // the items on the page: all, some or none open
+  Qt::CheckState expanded = Qt::Unchecked;
 };
 
 #endif  // CDETAILSPRJ_H

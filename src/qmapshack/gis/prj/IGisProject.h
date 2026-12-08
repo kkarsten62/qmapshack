@@ -45,13 +45,6 @@ class IGisProject : public IWksItem {
   /// flags used to serialize trivial flags in qms file
   enum flags_e { eFlagNoCorrelation = 0x1, eFlagAutoSave = 0x2, eFlagInvalidDataOk = 0x4, eFlagAutoSyncToDev = 0x8 };
 
-  enum sorting_roadbook_e {
-    eSortRoadbookNone,
-    eSortRoadbookTrackWithDouble,
-    eSortRoadbookTrackWithoutDouble,
-    eSortRoadbookTrackWithDetails
-  };
-
   enum sorting_folder_e { eSortFolderTime, eSortFolderName, eSortFolderSymbol, eSortFolderRating };
 
   struct person_t {
@@ -197,11 +190,9 @@ class IGisProject : public IWksItem {
 
   const metadata_t& getMetadata() const { return metadata; }
 
-  /**
-     @brief Get the sorting mode
-     @return One of sorting_e
-   */
-  sorting_roadbook_e getSortingRoadbook() const { return sortingRoadbook; }
+  /// id of the setup for the project details, see CDetailsPrj; in files the field of the old roadbook mode
+  qint32 getDetailsSetup() const { return detailsSetup; }
+  void setDetailsSetup(qint32 id);
 
   sorting_folder_e getSortingFolder() const { return sortingFolder; }
 
@@ -213,15 +204,6 @@ class IGisProject : public IWksItem {
      @brief Set change mark
    */
   void setChanged();
-
-  /**
-     @brief Set the sorting mode for the roadbook in the details dialog
-
-     This will mark the project as changed.
-
-     @param s the mode
-   */
-  void setSortingRoadbook(sorting_roadbook_e s);
 
   /**
      @brief Set the sorting mode for workspace folder
@@ -502,7 +484,6 @@ class IGisProject : public IWksItem {
   QString filename;
   bool valid = false;
   bool noCorrelation = false;
-  bool changedRoadbookMode = false;
 
   bool autoSavePending = false;       ///< flag to show if auto save event has been sent. will be reset by save()
   bool invalidDataOk = false;         ///< if set invalid data in GIS items will not raise any dialog
@@ -514,7 +495,7 @@ class IGisProject : public IWksItem {
   QMap<QString, QString> extraNamespaces;
   QString nameSuffix;
 
-  sorting_roadbook_e sortingRoadbook = eSortRoadbookNone;
+  qint32 detailsSetup = 0;
   sorting_folder_e sortingFolder = eSortFolderTime;
 
   qint32 cntItemsByType[IGisItem::eTypeMax];
