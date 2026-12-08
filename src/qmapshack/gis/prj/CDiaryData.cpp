@@ -79,6 +79,30 @@ QString html(const QString& text) {
   return text.contains(regMarkup) ? text : text.toHtmlEscaped().replace("\n", "<br>");
 }
 
+QJsonObject geocacheDetails(const CGisItemWpt::geocache_t& geocache, const QString& summary) {
+  auto toHtml = [](const QString& text, bool isHtml) {
+    return isHtml ? text : "<p>" + text.toHtmlEscaped().replace("\n", "<br>") + "</p>";
+  };
+  QStringList attributes;
+  for (auto it = geocache.attributes.cbegin(); it != geocache.attributes.cend(); ++it) {
+    if (it.key() < geocache.attributeMeaningsTranslated.size()) {
+      attributes << (it.value() ? "✓ " : "✗ ") + geocache.attributeMeaningsTranslated[it.key()];
+    }
+  }
+  // plain text, but with <br> as line break in some files
+  static const QRegularExpression regBreak(R"(<br\s*/?>)", QRegularExpression::CaseInsensitiveOption);
+  return {{"summary", summary},
+          {"descs", QJsonArray{toHtml(geocache.shortDesc, geocache.shortDescIsHtml),
+                               toHtml(geocache.longDesc, geocache.longDescIsHtml)}},
+          {"hint", toHtml(QString(geocache.hint).replace(regBreak, "\n"), false)},
+          {"attributes", attributes.join(", ")}};
+}
+
+/** @brief A to Z, AA, AB, ... for 0, 1, ... */
+QString letters(qsizetype n) {
+  return (n < 26 ? QString() : letters(n / 26 - 1)) + QChar(u'A' + static_cast<char16_t>(n % 26));
+}
+
 QJsonArray links(const QList<IGisItem::link_t>& links) {
   QJsonArray result;
   for (const IGisItem::link_t& link : links) {
@@ -167,7 +191,7 @@ bool CDiaryData::getGeometry(const IGisItem& item, const IGisProject& prj, QPoly
   const CGisItemTrk* trk = dynamic_cast<const CGisItemTrk*>(&item);
   if (trk != nullptr) {
     trk->getPolylineFromData(line);
-    for (const CTrackData::trkpt_t* pt : stopPoints(*trk, prj)) {
+    for (const auto& [pt, isWaypoint] : stopPoints(*trk, prj)) {
       stops << QPointF(pt->lon, pt->lat) * DEG_TO_RAD;
     }
   } else if (const IGisLine* other = dynamic_cast<const IGisLine*>(&item)) {
@@ -192,8 +216,8 @@ bool CDiaryData::getGeometry(const IGisItem& item, const IGisProject& prj, QPoly
   return true;
 }
 
-QList<const CTrackData::trkpt_t*> CDiaryData::stopPoints(const CGisItemTrk& trk, const IGisProject& prj) {
-  QList<const CTrackData::trkpt_t*> points;
+QList<CDiaryData::stop_point_t> CDiaryData::stopPoints(const CGisItemTrk& trk, const IGisProject& prj) {
+  QList<stop_point_t> points;
   for (const CTrackData::trkpt_t& pt : trk.getTrackData()) {
     if (pt.isHidden()) {
       continue;
@@ -201,16 +225,17 @@ QList<const CTrackData::trkpt_t*> CDiaryData::stopPoints(const CGisItemTrk& trk,
     if (!pt.keyWpt.item.isEmpty()) {
       const IGisItem* wpt = const_cast<IGisProject&>(prj).getItemByKey(pt.keyWpt);
       if (wpt != nullptr && !wpt->isHidden()) {
-        points << &pt;
+        points << stop_point_t{&pt, true};
       }
-    } else if (!pt.desc.isEmpty()) {
-      points << &pt;
+    }
+    if (!pt.desc.isEmpty()) {
+      points << stop_point_t{&pt, false};
     }
   }
   return points;
 }
 
-QJsonObject CDiaryData::build(const IGisProject& prj, bool details, bool isReadOnly) {
+QJsonObject CDiaryData::build(const IGisProject& prj, bool isReadOnly) {
   QJsonObject icons;
   QJsonArray tracks, waypoints, routes, areas;
   summaries_t summaries;
@@ -244,14 +269,22 @@ QJsonObject CDiaryData::build(const IGisProject& prj, bool details, bool isReadO
                           {"comment", tr("Comment")},
                           {"links", tr("Links")},
                           {"total", tr("Total")},
+                          {"distance", tr("Distance")},
+                          {"ascent", tr("Ascent")},
+                          {"descent", tr("Descent")},
+                          {"elevation", tr("Elevation")},
+                          {"area", tr("Size of the area")},
+                          {"timeMoving", tr("Time moving")},
+                          {"timeEstimated", tr("Estimated time")},
                           {"tracks", QJsonArray{tr("1 Track"), tr("%1 Tracks")}},
                           {"waypoints", QJsonArray{tr("1 Waypoint"), tr("%1 Waypoints")}},
                           {"routes", QJsonArray{tr("1 Route"), tr("%1 Routes")}},
                           {"areas", QJsonArray{tr("1 Area"), tr("%1 Areas")}},
-                          {"offTrack", tr("%1 not on any track")},
                           {"noMatch", tr("No item matches the filter.")},
                           {"waypoint", tr("Waypoint")},
-                          {"created", tr("Created")},
+                          {"cacheDescription", tr("Geocache description")},
+                          {"hint", tr("Hint")},
+                          {"attributes", tr("Attributes")},
                           {"legs", QJsonArray{tr("From Start"), tr("To Next"), tr("To End")}},
                           {"showAll", tr("Show all %1")},
                           {"noKeywords", tr("no keywords")},
@@ -278,7 +311,6 @@ QJsonObject CDiaryData::build(const IGisProject& prj, bool details, bool isReadO
     }
   }
   return {{"lang", QLocale().bcp47Name()},
-          {"details", details},
           {"tr", texts},
           {"paperIcons", paperIcons},
           {"name", prj.getNameEx()},
@@ -291,8 +323,6 @@ QJsonObject CDiaryData::build(const IGisProject& prj, bool details, bool isReadO
           {"actColumns", QJsonArray{tr("Distance"), tr("Ascent"), tr("Descent"), tr("Time moving"), tr("Time total"),
                                     tr("Speed moving"), tr("Speed total")}},
           {"acts", acts},
-          {"roadbook", prj.getSortingRoadbook() != IGisProject::eSortRoadbookNone},
-          {"roadbookDetails", prj.getSortingRoadbook() == IGisProject::eSortRoadbookTrackWithDetails},
           {"tracks", tracks},
           {"waypoints", waypoints},
           {"routes", routes},
@@ -341,15 +371,15 @@ QJsonObject CDiaryData::track(CGisItemTrk& trk, const IGisProject& prj, QJsonObj
   const QString& icon = mainAct == CTrackData::trkpt_t::eAct20None ? QString("://icons/Track.svgt")
                                                                    : CActivityTrk::getDescriptor(mainAct).iconSvg;
 
-  QJsonArray facts;
-  if (acts.isNull()) {
-    facts << QJsonArray{tr("Descent"), toString(elevation(eleIsValid ? trk.getTotalDescent() : NOFLOAT))};
-    if (seconds > 0) {
-      facts << QJsonArray{tr("Time total"), toString(duration(seconds))};
-      facts << QJsonArray{tr("Speed total"), toString(speed(length, seconds))};
-      facts << QJsonArray{tr("Speed moving"), toString(speed(length, moving))};
-    }
+  // shown without the table of activities
+  QJsonArray sums;
+  if (seconds > 0) {
+    sums << QJsonArray{tr("Time total"), toString(duration(seconds))};
+    sums << QJsonArray{tr("Speed total"), toString(speed(length, seconds))};
+    sums << QJsonArray{tr("Speed moving"), toString(speed(length, moving))};
   }
+
+  QJsonArray facts;
   if (timeIsValid && trk.getTimeStart().isValid()) {
     facts << QJsonArray{tr("Start"), IUnit::datetime2string(trk.getTimeStart(), IUnit::eTimeFormatLong, pos), true};
   }
@@ -401,17 +431,20 @@ QJsonObject CDiaryData::track(CGisItemTrk& trk, const IGisProject& prj, QJsonObj
                     : QString();
   obj["distance"] = distance(length);
   obj["ascent"] = elevation(eleIsValid ? trk.getTotalAscent() : NOFLOAT);
+  obj["descent"] = elevation(eleIsValid ? trk.getTotalDescent() : NOFLOAT);
   obj["time"] = duration(moving);
   obj["warnings"] = warnings;
   obj["acts"] = acts;
+  obj["sums"] = sums;
   obj["profile"] = eles;
+  obj["ranges"] = activityRanges(trk);
   obj["axis"] = axis;
   obj["shape"] = shapeOf(trk, prj);
-  obj["stops"] = stops(trk, prj, icons);
+  obj["stops"] = stops(trk, prj);
   return obj;
 }
 
-QJsonArray CDiaryData::stops(const CGisItemTrk& trk, const IGisProject& prj, QJsonObject& icons) {
+QJsonArray CDiaryData::stops(const CGisItemTrk& trk, const IGisProject& prj) {
   const bool timeIsValid = trk.isTrkTimeValid() && trk.getTimeStart().isValid();
   const bool eleIsValid = !trk.isTrkElevationInvalid();
   const qreal length = trk.getTotalDistance();
@@ -444,17 +477,21 @@ QJsonArray CDiaryData::stops(const CGisItemTrk& trk, const IGisProject& prj, QJs
   QList<QJsonObject> stops;
   QList<sums_t> sums;
   qint32 number = 0;
-  for (const CTrackData::trkpt_t* ptr : stopPoints(trk, prj)) {
+  QHash<QString, QString> wptLabels;
+  for (const auto& [ptr, isWaypoint] : stopPoints(trk, prj)) {
     const CTrackData::trkpt_t& pt = *ptr;
     const QPointF pos(pt.lon * DEG_TO_RAD, pt.lat * DEG_TO_RAD);
     QJsonObject stop;
-    if (!pt.keyWpt.item.isEmpty()) {
-      stop["wpt"] = pt.keyWpt.item;
+    if (isWaypoint) {
+      const QString& key = pt.keyWpt.item;
+      if (!wptLabels.contains(key)) {
+        wptLabels.insert(key, letters(wptLabels.size()));
+      }
+      stop["wpt"] = key;
+      stop["label"] = wptLabels[key];
     } else {
-      CWptIconManager& wptMgr = CWptIconManager::self();
-      ++number;
-      stop["icon"] =
-          addIcon(QString("bullet/%1").arg(number), wptMgr.loadIcon(wptMgr.getNumberedBullet(number)), icons);
+      // counts like the map view
+      stop["label"] = QString::number(++number);
       stop["name"] = pt.desc;
       if (pt.ele != NOINT) {
         stop["elevation"] = elevation(pt.ele);
@@ -492,13 +529,13 @@ QJsonObject CDiaryData::waypoint(const CGisItemWpt& wpt, QJsonObject& icons) {
   if (wpt.getProximity() != NOFLOAT) {
     facts << QJsonArray{tr("Proximity"), toString(distance(wpt.getProximity()))};
   }
+  QString cache;
   if (geocache.hasData) {
-    facts << QJsonArray{tr("Geocache"),
-                        QString("%1 (%2, D %3, T %4)")
-                            .arg(geocache.name, geocache.container)
-                            .arg(geocache.difficulty, 0, 'f', 1)
-                            .arg(geocache.terrain, 0, 'f', 1),
-                        true};
+    cache = QString("%1 (%2, D %3, T %4)")
+                .arg(geocache.name, geocache.container)
+                .arg(geocache.difficulty, 0, 'f', 1)
+                .arg(geocache.terrain, 0, 'f', 1);
+    facts << QJsonArray{tr("Geocache"), cache, true};
     const QDateTime& lastFound = geocache.getLastFound();
     if (lastFound.isValid()) {
       facts << QJsonArray{tr("Last found"), IUnit::datetime2string(lastFound, IUnit::eTimeFormatLong, pos), true};
@@ -523,6 +560,9 @@ QJsonObject CDiaryData::waypoint(const CGisItemWpt& wpt, QJsonObject& icons) {
 
   QJsonObject obj = item(wpt, icon, facts);
   obj["group"] = group;
+  if (geocache.hasData) {
+    obj["geocache"] = geocacheDetails(geocache, cache);
+  }
   if (wpt.getElevation() != NOINT) {
     obj["elevation"] = elevation(wpt.getElevation());
   }
@@ -535,13 +575,7 @@ QJsonObject CDiaryData::waypoint(const CGisItemWpt& wpt, QJsonObject& icons) {
 QJsonObject CDiaryData::route(const CGisItemRte& rte, const IGisProject& prj, QJsonObject& icons) {
   const CGisItemRte::rte_t& data = rte.getRoute();
 
-  // the other sums are 0 without a calculated route
-  const bool isRouted = data.totalDistance != NOFLOAT;
-
   QJsonArray facts;
-  if (isRouted) {
-    facts << QJsonArray{tr("Descent"), toString(elevation(data.descent))};
-  }
   if (!data.lastRoutedWith.isEmpty()) {
     facts << QJsonArray{
         tr("Last time routed"),
@@ -551,7 +585,10 @@ QJsonObject CDiaryData::route(const CGisItemRte& rte, const IGisProject& prj, QJ
 
   QJsonObject obj = item(rte, addIcon("://icons/Route.svgt", icons), facts);
   obj["distance"] = distance(data.totalDistance);
+  // the sums are 0 without a calculated route
+  const bool isRouted = data.totalDistance != NOFLOAT;
   obj["ascent"] = elevation(isRouted ? data.ascent : NOFLOAT);
+  obj["descent"] = elevation(isRouted ? data.descent : NOFLOAT);
   obj["time"] = duration(data.totalTime);
   obj["shape"] = shapeOf(rte, prj);
   return obj;
@@ -611,6 +648,35 @@ QJsonValue CDiaryData::activities(const summaries_t& summaries, QJsonObject& ico
   }
   rows << QJsonObject{{"total", true}, {"values", values(total(summaries))}};
   return rows;
+}
+
+QJsonArray CDiaryData::activityRanges(const CGisItemTrk& trk) {
+  const qreal length = trk.getTotalDistance();
+  if (length <= 0) {
+    return {};
+  }
+
+  QJsonArray ranges;
+  const CTrackData::trkpt_t* start = nullptr;
+  auto finish = [&ranges, &start, length](qreal end) {
+    const CActivityTrk::desc_t& desc = CActivityTrk::getDescriptor(start->getAct());
+    const bool isNone = desc.activity == CTrackData::trkpt_t::eAct20None;
+    ranges << QJsonArray{start->distance / length, end / length, isNone ? QString() : desc.color.name(),
+                         isNone ? tr("No activity") : desc.name};
+  };
+  for (const CTrackData::trkpt_t& pt : trk.getTrackData()) {
+    if (pt.isHidden() || (start != nullptr && pt.getAct() == start->getAct())) {
+      continue;
+    }
+    if (start != nullptr) {
+      finish(pt.distance);
+    }
+    start = &pt;
+  }
+  if (start != nullptr) {
+    finish(length);
+  }
+  return ranges;
 }
 
 QJsonArray CDiaryData::profile(const CGisItemTrk& trk) {

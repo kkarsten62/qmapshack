@@ -45,9 +45,6 @@
        <property name="placeholderText">
         <string>start typing...</string>
        </property>
-       <property name="clearButtonEnabled">
-        <bool>true</bool>
-       </property>
       </widget>
      </item>
      <item>
@@ -80,33 +77,42 @@
       </widget>
      </item>
      <item>
-      <widget class="QComboBox" name="comboSort">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
+      <widget class="QComboBox" name="comboSetup">
+       <property name="toolTip">
+        <string>Setup of the page. A * marks a changed selection.</string>
        </property>
-       <item>
-        <property name="text">
-         <string>Keep order of project</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>Sort along track (multiple)</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>Sort along track (single)</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>Track with details</string>
-        </property>
-       </item>
+       <property name="sizeAdjustPolicy">
+        <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
+       </property>
+       <property name="minimumContentsLength">
+        <number>16</number>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QToolButton" name="toolContents">
+       <property name="toolTip">
+        <string>Choose what the page shows</string>
+       </property>
+       <property name="text">
+        <string>Contents</string>
+       </property>
+       <property name="icon">
+        <iconset resource="../../resources.qrc">
+         <normaloff>:/icons/Apply.svgt</normaloff>:/icons/Apply.svgt</iconset>
+       </property>
+       <property name="iconSize">
+        <size>
+         <width>22</width>
+         <height>22</height>
+        </size>
+       </property>
+       <property name="checkable">
+        <bool>true</bool>
+       </property>
+       <property name="toolButtonStyle">
+        <enum>Qt::ToolButtonTextBesideIcon</enum>
+       </property>
       </widget>
      </item>
      <item>
@@ -176,6 +182,364 @@
     </layout>
    </item>
    <item>
+    <widget class="QWidget" name="widgetContents" native="true">
+     <property name="sizePolicy">
+      <sizepolicy hsizetype="Ignored" vsizetype="Maximum">
+       <horstretch>0</horstretch>
+       <verstretch>0</verstretch>
+      </sizepolicy>
+     </property>
+     <layout class="QGridLayout" name="layoutContents">
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
+      <item row="0" column="0">
+       <widget class="QGroupBox" name="groupSummary">
+        <property name="title">
+         <string>Summary</string>
+        </property>
+        <layout class="QVBoxLayout" name="layoutSummary">
+         <item>
+          <widget class="QCheckBox" name="checkTotals">
+           <property name="toolTip">
+            <string>Sums of all tracks</string>
+           </property>
+           <property name="text">
+            <string>Totals</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkActivities">
+           <property name="toolTip">
+            <string>Sums of all tracks for each activity</string>
+           </property>
+           <property name="text">
+            <string>Activities</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacerSummary">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>0</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QGroupBox" name="groupTrk">
+        <property name="title">
+         <string>Tracks</string>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <layout class="QVBoxLayout" name="layoutTrk">
+         <item>
+          <widget class="QCheckBox" name="checkTrkActivities">
+           <property name="toolTip">
+            <string>Sums for each activity</string>
+           </property>
+           <property name="text">
+            <string>Activities</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkTrkFacts">
+           <property name="toolTip">
+            <string>Properties like time, rating and keywords</string>
+           </property>
+           <property name="text">
+            <string>Facts</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkTrkTexts">
+           <property name="toolTip">
+            <string>Description, comment and links</string>
+           </property>
+           <property name="text">
+            <string>More information</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkTrkWaypoints">
+           <property name="toolTip">
+            <string>Points along the track</string>
+           </property>
+           <property name="text">
+            <string>Waypoints</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkTrkRoadbook">
+           <property name="toolTip">
+            <string>Waypoints along the track with distances</string>
+           </property>
+           <property name="text">
+            <string>Roadbook</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacerTrk">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>0</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item row="0" column="2">
+       <widget class="QGroupBox" name="groupWpt">
+        <property name="title">
+         <string>Waypoints</string>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <layout class="QVBoxLayout" name="layoutWpt">
+         <item>
+          <widget class="QCheckBox" name="checkWptFacts">
+           <property name="toolTip">
+            <string>Properties like time, rating and keywords</string>
+           </property>
+           <property name="text">
+            <string>Facts</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkWptTexts">
+           <property name="toolTip">
+            <string>Description, comment and links</string>
+           </property>
+           <property name="text">
+            <string>More information</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkWptGeocache">
+           <property name="toolTip">
+            <string>Description, hint and attributes of geocaches</string>
+           </property>
+           <property name="text">
+            <string>Geocache details</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacerWpt">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>0</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item row="0" column="3">
+       <widget class="QGroupBox" name="groupRte">
+        <property name="title">
+         <string>Routes</string>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <layout class="QVBoxLayout" name="layoutRte">
+         <item>
+          <widget class="QCheckBox" name="checkRteFacts">
+           <property name="toolTip">
+            <string>Properties like time, rating and keywords</string>
+           </property>
+           <property name="text">
+            <string>Facts</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkRteTexts">
+           <property name="toolTip">
+            <string>Description, comment and links</string>
+           </property>
+           <property name="text">
+            <string>More information</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacerRte">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>0</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item row="0" column="4">
+       <widget class="QGroupBox" name="groupArea">
+        <property name="title">
+         <string>Areas</string>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <layout class="QVBoxLayout" name="layoutArea">
+         <item>
+          <widget class="QCheckBox" name="checkAreaFacts">
+           <property name="toolTip">
+            <string>Properties like time, rating and keywords</string>
+           </property>
+           <property name="text">
+            <string>Facts</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="checkAreaTexts">
+           <property name="toolTip">
+            <string>Description, comment and links</string>
+           </property>
+           <property name="text">
+            <string>More information</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacerArea">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>0</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item row="0" column="5">
+       <widget class="QGroupBox" name="groupSetup">
+        <property name="title">
+         <string>Setup</string>
+        </property>
+        <layout class="QVBoxLayout" name="layoutSetup">
+         <item>
+          <widget class="QPushButton" name="pushSaveSetup">
+           <property name="toolTip">
+            <string>Save the selection in the selected setup</string>
+           </property>
+           <property name="text">
+            <string>Save</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushSaveSetupAs">
+           <property name="toolTip">
+            <string>Save the selection under a name</string>
+           </property>
+           <property name="text">
+            <string>Save as...</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushRenameSetup">
+           <property name="toolTip">
+            <string>Rename the selected setup</string>
+           </property>
+           <property name="text">
+            <string>Rename...</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushDeleteSetup">
+           <property name="toolTip">
+            <string>Delete the selected setup</string>
+           </property>
+           <property name="text">
+            <string>Delete</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushResetSetup">
+           <property name="toolTip">
+            <string>Reset the selected setup to its default</string>
+           </property>
+           <property name="text">
+            <string>Reset</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacerSetup">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>0</width>
+             <height>0</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <widget class="CDiaryView" name="diary" native="true">
      <property name="sizePolicy">
       <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
@@ -186,6 +550,18 @@
     </widget>
    </item>
   </layout>
+  <action name="actionClearFilter">
+   <property name="icon">
+    <iconset resource="../../resources.qrc">
+     <normaloff>:/icons/Filter.svgt</normaloff>:/icons/Filter.svgt</iconset>
+   </property>
+   <property name="text">
+    <string>Clear Filter</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
  </widget>
  <customwidgets>
   <customwidget>

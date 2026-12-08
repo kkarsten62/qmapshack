@@ -46,6 +46,7 @@ src/
   nothing was run and what would settle it. GUI steps (clicks, dialogs): run the app on `Xephyr :7` with its own
   `HOME`/`XDG_*` (`-c <conf>` replaces only the settings; the workspace database stays in `userDataPath()`, and a run
   stopped by `timeout` saves its state back into `<conf>`), drive it with `xdotool`, read `import -display :7 -window root` screenshots; stop both by PID.
+  The Xephyr window goes on the user's right monitor: `-screen <w>x<h>+<x>+<y>`, its offset from `xrandr --listmonitors`.
   QMapTool finds its helper tools (`qmt_*`, GDAL) only through `PATH` on Linux: put `build/bin` first. A second start
   hands over to a running instance and exits, so start through `bash -c '… exec qmaptool …'` to stop it by its own PID.
   A map is keyed by the MD5 of its first 4096 bytes: a swapped file needs its key renamed in the config, and an
@@ -504,6 +505,11 @@ every clone of one item has the same data.
   (`qms:` asks to edit), `CDiaryTiles` draws the maps by a hidden copy of the visible map view.
 - **Texts come from untrusted files**: `rich()` in `diary.js` filters them and `draw()` inserts them as nodes. As HTML
   inside a table they could end it. CSS for the page's own tables and headings needs child selectors.
+- The page shows the parts whose ids `CDiaryView::setParts()` gets; a setup is a named list of them. Own and
+  changed built-in setups are in the settings, the project stores the setup's id in the field of the old roadbook mode
+  (`IGisProject::detailsSetup`): QMapShack up to V1.22 reads it, so 0 stays Diary and 1 Roadbook.
+- **The page reports by console message** (`expanded:<0|1|2>`): a script's `qms:` navigation does not reach
+  `acceptNavigationRequest()`.
 - **Before anything waits for a draw thread** (`delete` of a canvas), `CMapItem::mutexActiveMaps` must be free.
 
 ## Architecture: tree item delegates

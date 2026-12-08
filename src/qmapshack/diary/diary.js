@@ -6,11 +6,15 @@ const kFirstItems = 24;
 let data = null;
 let isPrinting = false;
 // what the user opened or closed, kept when new data arrives
-const ui = { toggled: new Set(), showAll: new Set(), filter: '', group: null };
+const ui = { opened: new Set(), showAll: new Set(), filter: '', groups: new Set() };
+// the parts of the page to show, see CDetailsPrj
+let parts = new Set();
 // the maps behind the pictures by item key, and which of them are up to date
 const tiles = { maps: new Map(), fresh: new Map() };
 // the formatted texts of the page being drawn, see texts()
 let contents = [];
+// the keys of the items in the lists being drawn, also of those not shown yet
+let listed = [];
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -114,22 +118,25 @@ function edit(item, what, title, text) {
     : `<a class="edit" href="${href}" title="${esc(title)}" aria-label="${esc(`${title}: ${item.name}`)}">${icon('://icons/Editable.svgt')}</a>`;
 }
 
-/** The formatted texts are added by draw(): as HTML inside of a table they could end it
-    @param isEditable  with links to edit each of the texts */
+/** A formatted text is added by draw(): as HTML inside of a table it could end it
+    @param text  HTML or the result of rich() */
+const textBlock = (head, text) => `<div class="text"><h3>${head}</h3>${
+  typeof text === 'string' ? `<div>${text}</div>` : `<div data-content="${contents.push(text) - 1}"></div>`}</div>`;
+
+/** @param isEditable  with links to edit each of the texts */
 function texts(item, isEditable) {
   const tr = data.tr;
   const isSafe = ([uri]) => uri.trim() && !/^\s*(javascript|data|vbscript|qms|qrc):/i.test(uri);
   const links = item.links.filter(([, text]) => text).map(([uri, text]) => !isSafe([uri]) ? `<span dir="auto">${esc(text)}</span>` :
     `<a href="${esc(linkTo(uri))}" title="${esc(uri)}" dir="auto">${esc(text)}</a>`).join('<br>');
-  const parts = [['description', tr.description, item.desc && rich(item.desc), tr.editDescription, tr.addDescription],
+  const kinds = [['description', tr.description, item.desc && rich(item.desc), tr.editDescription, tr.addDescription],
     ['comment', tr.comment, item.cmt && rich(item.cmt), tr.editComment, tr.addComment],
     ['links', tr.links, links, tr.editLinks, tr.addLinks]];
   let html = '';
   let missing = '';
-  for (const [what, label, text, title, add] of parts) {
+  for (const [what, label, text, title, add] of kinds) {
     if (text) {
-      html += `<div class="text"><h3>${esc(label)}${isEditable ? edit(item, what, title) : ''}</h3>${
-        typeof text === 'string' ? `<div>${text}</div>` : `<div data-content="${contents.push(text) - 1}"></div>`}</div>`;
+      html += textBlock(esc(label) + (isEditable ? edit(item, what, title) : ''), text);
     } else if (isEditable && (what !== 'comment' || item.cmt !== undefined)) {
       missing += edit(item, what, title, add);
     }
@@ -151,26 +158,48 @@ function activities(acts, names) {
   return `<div class="scroll"><table class="acts"><tr><th></th>${head}</tr>${rows.join('')}</table></div>`;
 }
 
-function profile(trk, height, mark) {
-  const eles = trk.profile;
+/** @return a function for the y of an elevation in the profile */
+function profileY(eles, height) {
   const min = Math.min(...eles);
   const range = Math.max(...eles) - min || 1;
-  const line = eles.map((ele, i) =>
-    `${(i / (eles.length - 1) * 100).toFixed(1)} ${(height - 2 - (ele - min) / range * (height - 5)).toFixed(1)}`);
+  return (ele) => height - 2 - (ele - min) / range * (height - 5);
+}
+
+/** @param ranges  the parts of the area with the color of an activity */
+function profile(trk, height, mark, ranges = []) {
+  const eles = trk.profile;
+  const last = eles.length - 1;
+  const y = profileY(eles, height);
+  const x = (i) => (i / last * 100).toFixed(1);
+  const point = (i, ele) => `${x(i)} ${y(ele).toFixed(1)}`;
+  const line = eles.map((ele, i) => point(i, ele));
+  // between two elevations
+  const at = (i) => point(i, eles[Math.floor(i)] + (i % 1) * (eles[Math.ceil(i)] - eles[Math.floor(i)]));
+  const areas = (ranges.length ? ranges : [[0, 1, '', '']]).map(([from, to, color, name]) => {
+    const [a, b] = [from, to].map((part) => Math.min(Math.max(part, 0), 1) * last);
+    const top = [at(a), ...line.slice(Math.floor(a) + 1, Math.ceil(b)), at(b)];
+    return `<path class="area${color ? ' act' : ''}"${color ? ` style="fill:${esc(color)}"` : ''} d="M${x(a)} ${height}L${
+      top.join('L')}L${x(b)} ${height}Z">${name ? `<title>${esc(name)}</title>` : ''}</path>`;
+  });
   return `<svg class="profile" viewBox="0 0 100 ${height}" preserveAspectRatio="none" style="height:${height}px">` +
-    `<path class="area" d="M0 ${height}L${line.join('L')}L100 ${height}Z"/><path class="line" d="M${line.join('L')}"/>` +
+    `${areas.join('')}<path class="line" d="M${line.join('L')}"/>` +
     (mark === undefined ? '</svg>' : `<path class="mark" d="M${mark * 100} 0V${height}"/></svg>`);
 }
 
 /** A waypoint at the track has its own entry, a described track point has not */
 const stopItem = (stop) => data.byKey.get(stop.wpt) || stop;
 
+/** The number of a track point or the letter of a waypoint, the same each time the track passes it */
+const stopLabel = (stop) => `<span class="label${stop.wpt ? '' : ' number'}">${esc(stop.label)}</span>`;
+
 /** The profile with the symbols of the stops above it */
 function stopProfile(trk) {
-  const kRow = 18; // height of a row of symbols
+  // the letters are explained in the list of the stops only
+  const hasLetters = (parts.has('tracks.waypoints') || parts.has('tracks.roadbook')) && trk.stops.some(({ wpt }) => wpt);
+  const letterHeight = hasLetters ? 16 : 0;
+  const rowHeight = 18 + letterHeight;
   const height = 62;
-  const min = Math.min(...trk.profile);
-  const range = Math.max(...trk.profile) - min || 1;
+  const profileTop = profileY(trk.profile, height);
   const lastInRow = [];
   const marks = trk.stops.map((stop) => {
     const x = stop.part * 100;
@@ -181,23 +210,29 @@ function stopProfile(trk) {
     lastInRow[row] = x;
     return { stop, x, row };
   });
-  const top = lastInRow.length * kRow;
+  const top = lastInRow.length * rowHeight;
   let html = '';
   for (const { stop, x, row } of marks) {
     const ele = trk.profile[Math.round(stop.part * (trk.profile.length - 1))];
-    const y = top + height - 2 - (ele - min) / range * (height - 5);
-    const start = (row + 1) * kRow - 2;
+    const y = top + profileTop(ele);
+    const start = (row + 1) * rowHeight - 2;
     const name = esc(`${stopItem(stop).name}, ${stop.distance.join(' ')}`);
-    html += `<i style="left:${x}%;top:${start}px;height:${Math.max(0, y - start)}px"></i>` +
-      `<img alt="${name}" title="${name}" src="${data.icons[stopItem(stop).icon]}" style="left:${x}%;top:${row * kRow}px">`;
+    const symbolTop = row * rowHeight + letterHeight;
+    html += `<i style="left:${x}%;top:${start}px;height:${Math.max(0, y - start)}px"></i>`;
+    if (stop.wpt) {
+      html += `<img alt="${name}" title="${name}" src="${data.icons[stopItem(stop).icon]}" style="left:${x}%;top:${symbolTop}px">`;
+    }
+    if (hasLetters || !stop.wpt) {
+      html += `<div title="${name}" style="left:${x}%;top:${stop.wpt ? row * rowHeight : symbolTop}px">${stopLabel(stop)}</div>`;
+    }
   }
-  return `<div class="stops" style="padding-top:${top}px">${profile(trk, height)}${html}</div>`;
+  return `<div class="stops" style="padding-top:${top}px">${profile(trk, height, undefined, trk.ranges)}${html}</div>`;
 }
 
 /** Changes with the line or the stops of an item */
 const geometry = (item) => (item.geometry ??= JSON.stringify([item.shape, (item.stops || []).map((stop) => stop.pos)]));
 
-/** The line of an item, on its map with the symbols of its stops, or small with a mark at one of them */
+/** The line of an item, on its map with the symbols of its waypoints, or small with a mark at one of them */
 function tile(item, mark) {
   const cached = mark ? null : tiles.maps.get(item.key);
   const map = cached && cached.image && cached.geometry === geometry(item) ? cached : null;
@@ -206,6 +241,9 @@ function tile(item, mark) {
   const line = shape.length ? `${map ? `<path class="halo" d="${d}"/>` : ''}<path class="line" d="${d}"/>` : '';
   const circle = mark ? `<circle cx="${mark.pos[0]}" cy="${mark.pos[1]}" r="7"/>` : '';
   const symbols = mark || !item.stops ? '' : item.stops.map((stop, i) => {
+    if (!stop.wpt) {
+      return '';
+    }
     const [x, y] = map ? map.stops[i] : stop.pos;
     return `<img alt="" title="${esc(stopItem(stop).name)}" src="${
       data.icons[stopItem(stop).icon]}" style="left:${x}%;top:${y}%">`;
@@ -261,60 +299,104 @@ function setPrinting(on) {
   }
 }
 
-function body(item) {
+/** What only a geocache has */
+function geocache({ descs, hint, attributes }) {
+  const desc = document.createElement('div');
+  desc.append(...descs.map(rich).filter(Boolean));
+  return [[data.tr.cacheDescription, desc.hasChildNodes() && desc], [data.tr.hint, rich(hint)], [data.tr.attributes, esc(attributes)]]
+    .map(([label, text]) => (text ? textBlock(esc(label), text) : '')).join('');
+}
+
+function body(type, item) {
   let html = (item.warnings || []).map((w) => `<span class="warn">${esc(w)}</span>`).join('');
   if (item.profile && item.profile.length) {
     html += `${stopProfile(item)}<div class="axis">${item.axis.map((a) => `<span>${esc(a)}</span>`).join('')}</div>`;
   }
-  html += activities(item.acts, false);
+  const acts = parts.has('tracks.activities') ? activities(item.acts, false) : '';
+  html += acts;
   if (item.photo) {
     html += `<img class="photo" alt="" src="${item.photo}">`;
   }
-  if (item.facts.length) {
-    html += `<div class="facts">${item.facts.map(([label, text, wide]) =>
+  // the table has the sums, too
+  const facts = parts.has(`${type}.facts`) ? [...(acts ? [] : item.sums || []), ...item.facts] : [];
+  if (facts.length) {
+    html += `<div class="facts">${facts.map(([label, text, wide]) =>
       `<div${wide ? ' class="wide"' : ''}><h3>${esc(label)}</h3>${esc(text)}</div>`).join('')}</div>`;
   }
-  html += texts(item, true);
-  return item.shape ? `<div class="body">${tile(item)}<div>${html}</div></div>` : `<div class="body plain">${html}</div>`;
+  if (parts.has(`${type}.texts`)) {
+    html += texts(item, true);
+  }
+  if (item.geocache && parts.has('waypoints.geocache')) {
+    html += geocache(item.geocache);
+  }
+  return item.shape ? `<div class="body">${tile(item)}<div>${html}</div></div>${along(item)}` : `<div class="body plain">${html}</div>`;
+}
+
+/** Letter or number, symbol, name and basic data of a stop, with more html below */
+function stopEntry(stop, times, more) {
+  const item = stopItem(stop);
+  const sub = [item.elevation ? item.elevation.join(' ') : '', ...times].filter(Boolean).join(' · ');
+  // of a geocache the basics only
+  const cache = item.geocache ? `<div>${esc(item.geocache.summary)}</div>` : '';
+  return `<div class="stop">${stopLabel(stop)}<div>${stop.wpt ? icon(item.icon) : ''}<b dir="auto">${esc(item.name)}</b>${
+    edit(item, 'edit', data.tr.editDetails)}<div class="sub">${esc(sub)}</div>${cache}${more}</div></div>`;
+}
+
+/** @return the texts and the photo of a stop; of a geocache the basics only */
+function stopAbout(stop) {
+  const item = stopItem(stop);
+  if (!stop.wpt || item.geocache) {
+    return ['', ''];
+  }
+  return [texts(item, false), item.photo ? `<img class="photo" alt="" src="${item.photo}">` : ''];
+}
+
+/** The stops along the track in columns, each waypoint once. The roadbook has them, too. */
+function along(trk) {
+  if (!trk.stops || !trk.stops.length || !parts.has('tracks.waypoints') || parts.has('tracks.roadbook')) {
+    return '';
+  }
+  const passes = [...Map.groupBy(trk.stops, (stop) => stop.wpt || stop).values()];
+  return `<div class="along">${passes.map((stops) =>
+    stopEntry(stops[0], stops.map(({ time }) => time), stopAbout(stops[0]).join(''))).join('')}</div>`;
 }
 
 /** The table of the stops along the track */
 function roadbook(trk) {
-  if (!data.roadbook || !trk.stops || !trk.stops.length) {
+  if (!parts.has('tracks.roadbook') || !trk.stops || !trk.stops.length) {
     return '';
   }
   const rows = trk.stops.map((stop) => {
-    const item = stopItem(stop);
-    const sub = [item.elevation ? item.elevation.join(' ') : '', stop.time].filter(Boolean).join(' · ');
-    // the arrival is in the row already
-    const facts = !data.details || !stop.wpt ? '' : item.facts.filter(([label]) => !stop.time || label !== data.tr.created)
-      .map(([label, text]) => `<div class="sub">${esc(`${label}: ${text}`)}</div>`).join('');
-    const photo = item.photo ? `<img class="photo" alt="" src="${item.photo}">` : '';
+    const [about, photo] = stopAbout(stop);
     const legs = stop.legs.map(([length, climb]) => `<td>${esc(length)}<div class="sub">${esc(climb)}</div></td>`);
-    const details = !data.roadbookDetails ? '' : `<td><div class="where">${
-      trk.profile.length ? profile(trk, 42, stop.part) : ''}${tile(trk, stop)}</div></td>`;
-    return `<tr><td><div class="stop">${icon(item.icon)}<div><b dir="auto">${esc(item.name)}</b>${
-      edit(item, 'edit', data.tr.editDetails)}<div class="sub">${esc(sub)}</div>${facts}${
-      (data.roadbookDetails && !data.details) || !stop.wpt ? '' : texts(item, false)}</div>${photo}</div></td>${legs.join('')}${details}</tr>`;
+    const where = `<td><div class="where">${trk.profile.length ? profile(trk, 42, stop.part) : ''}${tile(trk, stop)}</div></td>`;
+    const below = about || photo ? `<tr class="about"><td colspan="5"><div><div>${about}</div>${photo}</div></td></tr>` : '';
+    return `<tbody><tr><td>${stopEntry(stop, [stop.time], '')}</td>${
+      legs.join('')}${where}</tr>${below}</tbody>`;
   });
-  const head = [data.tr.waypoint, ...data.tr.legs, ...(data.roadbookDetails ? [''] : [])];
-  return `<div class="roadbook scroll"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
-    rows.join('')}</tbody></table></div>`;
+  const head = [data.tr.waypoint, ...data.tr.legs, ''];
+  return `<div class="roadbook scroll"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>${
+    rows.join('')}</table></div>`;
 }
 
 function entry(type, item) {
-  const open = data.details !== ui.toggled.has(item.key);
-  const note = open ? '' : plain(item.desc || item.cmt);
+  const open = ui.opened.has(item.key);
+  const note = open ? '' : item.geocache?.summary || plain(item.desc || item.cmt);
   const sub = [item.date, item.group, note].filter(Boolean).join(' · ');
   const small = !open && item.profile && item.profile.length ? profile(item, 26) : '';
-  const main = item.distance || item.area;
-  const values = type === 'waypoints' ? `<span class="val">${item.elevation ? value(item.elevation) : ''}</span>`
-    : `<span class="opt">${small}</span><span class="val main">${big(main)}</span>` +
-      `<span class="val">${item.ascent ? `↗ ${value(item.ascent)}` : ''}</span>` +
-      `<span class="val time">${item.time ? value(item.time) : ''}</span>`;
+  // with a tooltip
+  const labeled = (label, html) => `<span title="${esc(data.tr[label])}">${html}</span>`;
+  const values = type === 'waypoints'
+    ? `<span class="val">${item.elevation ? labeled('elevation', value(item.elevation)) : ''}</span>`
+    : `<span class="opt">${small}</span>` +
+      `<span class="val main">${item.area ? labeled('area', big(item.area)) : labeled('distance', big(item.distance))}</span>` +
+      `<span class="val">${item.ascent ? `${labeled('ascent', `↗ ${value(item.ascent)}`)}<br>${
+        labeled('descent', `↘ ${value(item.descent)}`)}` : ''}</span>` +
+      `<span class="val time">${
+        item.time ? labeled(type === 'routes' ? 'timeEstimated' : 'timeMoving', value(item.time)) : ''}</span>`;
   return `<div class="item"><div class="head"><button class="row ${type}" data-key="${esc(item.key)}" aria-expanded="${open}">${
     icon(item.icon)}<span><div class="name" dir="auto">${esc(item.name)}</div><div class="sub">${esc(sub)}</div></span>${
-    values}</button>${edit(item, 'edit', data.tr.editDetails)}</div>${open ? body(item) : ''}${roadbook(item)}</div>`;
+    values}</button>${edit(item, 'edit', data.tr.editDetails)}</div>${open ? body(type, item) : ''}${roadbook(item)}</div>`;
 }
 
 /** @return true if the item has the text of the filter */
@@ -329,46 +411,44 @@ function matches(item) {
 
 /** One button for each symbol of the waypoints, the most frequent first */
 function groups(waypoints) {
-  const counts = new Map(ui.group === null ? [] : [[ui.group, 0]]);
+  // all of them: a click must not change the order
+  const counts = new Map(data.waypoints.map((wpt) => [wpt.group, 0]));
   for (const wpt of waypoints) {
-    counts.set(wpt.group, (counts.get(wpt.group) || 0) + 1);
+    counts.set(wpt.group, counts.get(wpt.group) + 1);
   }
-  if (counts.size < 2 && ui.group === null) {
+  const shown = [...counts].filter(([group, n]) => n || ui.groups.has(group));
+  if (shown.length < 2 && !ui.groups.size) {
     return '';
   }
-  return `<div class="groups">${[...counts].sort((a, b) => b[1] - a[1]).map(([group, n]) =>
-    `<button data-group="${esc(group)}" aria-pressed="${group === ui.group}">${icon(`wpt/${group}`)}<b>${n}</b> ${
+  return `<div class="groups">${shown.sort((a, b) => b[1] - a[1]).map(([group, n]) =>
+    `<button data-group="${esc(group)}" aria-pressed="${ui.groups.has(group)}">${icon(`wpt/${group}`)}<b>${n}</b> ${
       esc(group)}</button>`).join('')}</div>`;
 }
 
 function section(type) {
-  let items = data[type].filter(matches);
-  let count = items.length;
-  let intro = '';
-  const buttons = type === 'waypoints' ? groups(items) : '';
-  if (type === 'waypoints' && data.waypoints.length) {
-    if (ui.group !== null) {
-      items = items.filter((wpt) => wpt.group === ui.group);
-      count = items.length;
-    } else if (data.roadbook && !ui.filter) {
-      // the others are in the tables of the tracks
-      const onTrack = new Set(data.tracks.flatMap((trk) => trk.stops.map((stop) => stop.wpt)));
-      items = items.filter((wpt) => !onTrack.has(wpt.key));
-      intro = items.length && items.length < count ? `<h3>${esc(data.tr.offTrack.replace('%1', items.length))}</h3>` : '';
-    }
-    intro = buttons + intro;
+  if (!parts.has(type)) {
+    return '';
   }
-  if ((!count && !(type === 'waypoints' && ui.group !== null)) || (isPrinting && !items.length && !buttons)) {
+  let items = data[type].filter(matches);
+  const buttons = type === 'waypoints' ? groups(items) : '';
+  if (type === 'waypoints' && ui.groups.size) {
+    items = items.filter((wpt) => ui.groups.has(wpt.group));
+  }
+  listed.push(...items.map((item) => item.key));
+  if (!items.length && !buttons) {
     return '';
   }
   const shown = isPrinting || ui.showAll.has(type) ? items : items.slice(0, kFirstItems);
   const more = shown.length === items.length ? ''
     : `<button class="more" data-more="${type}">${esc(data.tr.showAll.replace('%1', items.length))}</button>`;
-  return `<section><h2>${esc(counted(data.tr[type], count))}</h2>${intro}<div class="list">${
+  return `<section><h2>${esc(counted(data.tr[type], items.length))}</h2>${buttons}<div class="list">${
     shown.map((item) => entry(type, item)).join('')}</div>${more}</section>`;
 }
 
 function draw() {
+  if (!data) {
+    return;
+  }
   const y = window.scrollY;
   const active = document.activeElement;
   const focused = ['data-key', 'data-group', 'href'].filter((name) => active?.hasAttribute(name))
@@ -376,11 +456,13 @@ function draw() {
   // a waypoint can be in the tables of several tracks
   const index = focused ? [...document.querySelectorAll(focused)].indexOf(active) : 0;
   contents = [];
-  const sums = !data.tracks.length ? '' : `<div class="sums">${data.sums.map(([label, v]) =>
-    `<div><b>${big(v)}</b><span>${esc(label)}</span></div>`).join('')}</div>${activities(data.acts, true)}`;
+  listed = [];
+  const sums = !data.tracks.length || !parts.has('totals') ? '' : `<div class="sums">${data.sums.map(([label, v]) =>
+    `<div><b>${big(v)}</b><span>${esc(label)}</span></div>`).join('')}</div>`;
+  const acts = data.tracks.length && parts.has('activities') ? activities(data.acts, true) : '';
   const head = ui.filter ? '' : `<h1 dir="auto">${esc(data.name)}${edit(data, 'name', data.tr.editName)}</h1><p class="sub">${
     esc([data.time, data.keywords || data.tr.noKeywords].filter(Boolean).join(' · '))}${edit(data, 'keywords', data.tr.editKeywords)}</p>${
-    texts(data, true)}${sums}`;
+    texts(data, true)}${sums}${acts}`;
   const lists = ['tracks', 'waypoints', 'routes', 'areas'].map(section).join('');
   document.body.innerHTML = head + (lists || (ui.filter ? `<p>${esc(data.tr.noMatch)}</p>` : ''));
   for (const element of document.querySelectorAll('[data-content]')) {
@@ -392,6 +474,9 @@ function draw() {
     const same = document.querySelectorAll(focused);
     (same[index] || same[0])?.focus({ preventScroll: true });
   }
+  // CDiaryView reads this: the Qt::CheckState of "Details"
+  const opened = listed.filter((key) => ui.opened.has(key)).length;
+  console.info(`expanded:${!opened ? 0 : opened < listed.length ? 1 : 2}`);
 }
 
 document.addEventListener('click', (event) => {
@@ -403,13 +488,25 @@ document.addEventListener('click', (event) => {
   if (more !== undefined) {
     ui.showAll.add(more);
   } else if (group !== undefined) {
-    ui.group = group === ui.group ? null : group;
-  } else if (!ui.toggled.delete(key)) {
-    ui.toggled.add(key);
+    if (!ui.groups.delete(group)) {
+      ui.groups.add(group);
+    }
+    // a shorter list must not move the buttons
+    document.body.style.minHeight = `${window.scrollY + window.innerHeight}px`;
+  } else if (!ui.opened.delete(key)) {
+    ui.opened.add(key);
   }
   draw();
   if (more !== undefined) {
     document.querySelectorAll(`.row.${more}`)[kFirstItems]?.focus({ preventScroll: true });
+  }
+});
+
+// the space below a shorter list goes when it is scrolled out of view
+document.addEventListener('scroll', () => {
+  const { style } = document.body;
+  if (style.minHeight) {
+    style.minHeight = `${Math.min(parseFloat(style.minHeight), window.scrollY + window.innerHeight)}px`;
   }
 });
 
@@ -418,25 +515,34 @@ function setFilter(text) {
   const filter = text.trim().toLowerCase();
   if (filter !== ui.filter) {
     ui.filter = filter;
+    document.body.style.minHeight = '';
     draw();
     window.scrollTo(0, 0);
   }
 }
 
 /** Called by CDiaryView */
+function setParts(...ids) {
+  parts = new Set(ids);
+  document.body.style.minHeight = '';
+  draw();
+}
+
+/** Called by CDiaryView: opens or closes all items in the lists */
+function setExpanded(on) {
+  listed.forEach((key) => (on ? ui.opened.add(key) : ui.opened.delete(key)));
+  draw();
+}
+
+/** Called by CDiaryView */
 function setData(newData) {
-  if (data && data.details !== newData.details) {
-    ui.toggled.clear();
-  }
   data = newData;
   data.screenIcons = data.icons;
   data.byKey = new Map([data.tracks, data.waypoints, data.routes, data.areas].flat().map((item) => [item.key, item]));
   for (const key of [...tiles.maps.keys()].filter((key) => !data.byKey.has(key))) {
     tiles.maps.delete(key);
   }
-  if (!data.waypoints.some((wpt) => wpt.group === ui.group)) {
-    ui.group = null;
-  }
+  ui.groups = new Set([...ui.groups].filter((group) => data.waypoints.some((wpt) => wpt.group === group)));
   const root = document.documentElement;
   root.lang = data.lang;
   document.title = data.name;

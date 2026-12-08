@@ -1202,8 +1202,6 @@ void CGisItemTrk::findWaypointsCloseBy() {
     return;
   }
 
-  bool withDoubles = project->getSortingRoadbook() != IGisProject::eSortRoadbookTrackWithoutDouble;
-
   qreal north = -90 * DEG_TO_RAD;
   qreal south = 90 * DEG_TO_RAD;
   QVector<qreal> lons;
@@ -1288,7 +1286,7 @@ void CGisItemTrk::findWaypointsCloseBy() {
           index = pt.idx;
           minD = d;
         }
-      } else if (withDoubles && (d > WPT_FOCUS_DIST_OUT)) {
+      } else if (d > WPT_FOCUS_DIST_OUT) {
         CTrackData::trkpt_t* trkpt = const_cast<CTrackData::trkpt_t*>(trk.getTrkPtByTotalIndex(index));
         if (trkpt) {
           ++numberOfAttachedWpt;

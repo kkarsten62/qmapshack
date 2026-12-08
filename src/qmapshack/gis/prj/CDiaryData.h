@@ -41,9 +41,8 @@ class IGisProject;
 class CDiaryData {
   Q_DECLARE_TR_FUNCTIONS(CDiaryData)
  public:
-  /** @param details  show all items opened
-      @param isReadOnly  nothing can be edited */
-  static QJsonObject build(const IGisProject& prj, bool details, bool isReadOnly);
+  /** @param isReadOnly  nothing can be edited */
+  static QJsonObject build(const IGisProject& prj, bool isReadOnly);
 
   /** @brief The line of a track, route or area and the positions of the stops along a track
 
@@ -67,15 +66,22 @@ class CDiaryData {
   static QJsonObject waypoint(const CGisItemWpt& wpt, QJsonObject& icons);
   static QJsonObject route(const CGisItemRte& rte, const IGisProject& prj, QJsonObject& icons);
   static QJsonObject area(const CGisItemOvlArea& area, const IGisProject& prj, QJsonObject& icons);
-  /** @brief The points of the track with a visible waypoint or a description */
-  static QList<const CTrackData::trkpt_t*> stopPoints(const CGisItemTrk& trk, const IGisProject& prj);
+  /** @brief A point of the track, for its waypoint or for its description */
+  struct stop_point_t {
+    const CTrackData::trkpt_t* pt;
+    bool isWaypoint;
+  };
+  /** @brief The points of the track with a visible waypoint or a description, twice with both */
+  static QList<stop_point_t> stopPoints(const CGisItemTrk& trk, const IGisProject& prj);
   /** @brief The waypoints and described points along the track */
-  static QJsonArray stops(const CGisItemTrk& trk, const IGisProject& prj, QJsonObject& icons);
+  static QJsonArray stops(const CGisItemTrk& trk, const IGisProject& prj);
   /** @brief One row per activity and the total; null with less than two activities */
   static QJsonValue activities(const summaries_t& summaries, QJsonObject& icons);
   static CActivityTrk::summary_t total(const summaries_t& summaries);
   /** @brief The elevations [m] at equal distances along the track */
   static QJsonArray profile(const CGisItemTrk& trk);
+  /** @brief The parts of the track by activity: start and end [0..1], color, name; no color without activity */
+  static QJsonArray activityRanges(const CGisItemTrk& trk);
 };
 
 #endif  // CDIARYDATA_H

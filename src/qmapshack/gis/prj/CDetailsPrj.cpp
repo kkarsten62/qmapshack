@@ -30,14 +30,26 @@
 #include "gis/prj/IGisProject.h"
 #include "gis/trk/CGisItemTrk.h"
 #include "helpers/CLinksDialog.h"
+#include "helpers/CSettings.h"
 #include "theme/CUiTheme.h"
 #include "widgets/CTextEditWidget.h"
 
 namespace {
-// larger projects start as a list
-constexpr qint32 kMaxItemsOpened = 12;
 constexpr qint32 kPrintResolution = 300;
 constexpr qreal kPrintMarginMm = 15;
+
+constexpr char kKeySetups[] = "ProjectDetails/setups";
+// changed parts of the built-in setups by id
+constexpr char kKeyFixedSetup[] = "ProjectDetails/fixedSetups/%1";
+
+// The ids are stored in the projects. QMapShack up to V1.22 reads them as mode of the roadbook: 1 to 3 are on, 0 and
+// below are off. New ids have to be negative.
+constexpr qint32 kDiary = 0;
+constexpr qint32 kRoadbook = 1;
+constexpr qint32 kTrackSummary = -1;
+constexpr qint32 kGeocaches = -2;
+// all ids of user setups are below
+constexpr qint32 kMaxUserSetup = -0x40000000;
 }  // namespace
 
 CDetailsPrj::CDetailsPrj(IGisProject& prj, QWidget* parent)
@@ -66,22 +78,72 @@ CDetailsPrj::CDetailsPrj(IGisProject& prj, QWidget* parent)
   connect(toolPrint, &QToolButton::clicked, this, &CDetailsPrj::slotPrint);
   connect(toolReadOnly, &QToolButton::clicked, this, &CDetailsPrj::slotReadOnly);
 
+  lineFilter->addAction(actionClearFilter, QLineEdit::TrailingPosition);
+  connect(actionClearFilter, &QAction::triggered, lineFilter, &QLineEdit::clear);
   connect(lineFilter, &QLineEdit::textChanged, diary, &CDiaryView::slotSetFilter);
+  connect(lineFilter, &QLineEdit::textChanged, this, [this](const QString& str) {
+    actionClearFilter->setIcon(str.isEmpty() ? QIcon("://icons/Filter.svgt") : QIcon("://icons/Cancel.svgt"));
+  });
 
-  const qint32 count = prj.getItemCountByType(IGisItem::eTypeTrk) + prj.getItemCountByType(IGisItem::eTypeRte) +
-                       prj.getItemCountByType(IGisItem::eTypeOvl);
-  checkDetails->setChecked(count <= kMaxItemsOpened);
-  connect(checkDetails, &QCheckBox::toggled, this, &CDetailsPrj::slotSetupGui);
+  connect(checkDetails, &QCheckBox::clicked, this, [this]() {
+    // the box follows the page, not the click
+    checkDetails->setCheckState(expanded);
+    diary->setExpanded(expanded == Qt::Unchecked);
+  });
+  connect(diary, &CDiaryView::sigExpanded, this, [this](Qt::CheckState state) {
+    expanded = state;
+    checkDetails->setCheckState(state);
+  });
 
-  connect(comboSort, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
-          &CDetailsPrj::slotSortMode);
+  // the ids are also in fixedSetups(), in diary.js and in the saved setups
+  parts = {{"totals", checkTotals},
+           {"activities", checkActivities},
+           {"tracks", groupTrk},
+           {"tracks.activities", checkTrkActivities},
+           {"tracks.facts", checkTrkFacts},
+           {"tracks.texts", checkTrkTexts},
+           {"tracks.waypoints", checkTrkWaypoints},
+           {"tracks.roadbook", checkTrkRoadbook},
+           {"waypoints", groupWpt},
+           {"waypoints.facts", checkWptFacts},
+           {"waypoints.texts", checkWptTexts},
+           {"waypoints.geocache", checkWptGeocache},
+           {"routes", groupRte},
+           {"routes.facts", checkRteFacts},
+           {"routes.texts", checkRteTexts},
+           {"areas", groupArea},
+           {"areas.facts", checkAreaFacts},
+           {"areas.texts", checkAreaTexts}};
+
+  listSetups(projectSetup());
+  selectParts(currentSetup().parts);
+  markSetup();
+  for (const part_t& part : std::as_const(parts)) {
+    if (QGroupBox* group = qobject_cast<QGroupBox*>(part.widget)) {
+      connect(group, &QGroupBox::clicked, this, &CDetailsPrj::slotPartsChanged);
+    } else if (QCheckBox* check = qobject_cast<QCheckBox*>(part.widget)) {
+      connect(check, &QCheckBox::clicked, this, &CDetailsPrj::slotPartsChanged);
+    }
+  }
+  connect(comboSetup, &QComboBox::activated, this, &CDetailsPrj::slotSelectSetup);
+  connect(pushSaveSetup, &QPushButton::clicked, this, &CDetailsPrj::slotSaveSetup);
+  connect(pushSaveSetupAs, &QPushButton::clicked, this, &CDetailsPrj::slotSaveSetupAs);
+  connect(pushRenameSetup, &QPushButton::clicked, this, &CDetailsPrj::slotRenameSetup);
+  connect(pushDeleteSetup, &QPushButton::clicked, this, &CDetailsPrj::slotDeleteSetup);
+  connect(pushResetSetup, &QPushButton::clicked, this, &CDetailsPrj::slotResetSetup);
+  connect(checkTrkRoadbook, &QCheckBox::clicked, this, [this](bool on) {
+    if (on) {
+      askForCorrelation();
+    }
+  });
+
+  widgetContents->hide();
+  connect(toolContents, &QToolButton::toggled, widgetContents, &QWidget::setVisible);
 
   timerUpdateTime = new QTimer(this);
   timerUpdateTime->setSingleShot(true);
   timerUpdateTime->setInterval(500);
   connect(timerUpdateTime, &QTimer::timeout, this, &CDetailsPrj::slotSetupGui);
-
-  comboSort->setEnabled(!prj.isOnDevice());
 
   timerUpdateTime->start();
 }
@@ -113,35 +175,40 @@ void CDetailsPrj::hideEvent(QHideEvent* e) {
   }
 }
 
+void CDetailsPrj::showEvent(QShowEvent* e) {
+  QWidget::showEvent(e);
+  // another page may have changed the setups
+  const bool wasChanged = isSetupChanged();
+  listSetups(currentSetup().id);
+  if (!wasChanged && isSetupChanged()) {
+    selectParts(currentSetup().parts);
+    markSetup();
+  }
+  arrangeContents();
+}
+
+void CDetailsPrj::resizeEvent(QResizeEvent* e) {
+  QWidget::resizeEvent(e);
+  arrangeContents();
+}
+
+void CDetailsPrj::arrangeContents() {
+  const QList<QWidget*> groups = {groupSummary, groupTrk, groupWpt, groupRte, groupArea, groupSetup};
+  const qsizetype N = groups.size();
+  int widthRow = 0;
+  for (const QWidget* group : groups) {
+    widthRow += group->minimumSizeHint().width() + layoutContents->horizontalSpacing();
+  }
+  const qsizetype columns = widthRow <= contentsRect().width() ? N : (N + 1) / 2;
+  for (qsizetype n = 0; n < N; n++) {
+    layoutContents->addWidget(groups[n], n / columns, n % columns);
+    layoutContents->setColumnStretch(n, n < columns ? 1 : 0);
+  }
+}
+
 void CDetailsPrj::slotSetupGui() {
   if (diary->getIsPrinting()) {
     timerUpdateTime->start();
-    return;
-  }
-  if (!mutex.tryLock()) {
-    // the question about the correlation runs the event loop
-    timerUpdateTime->start();
-    return;
-  }
-
-  QSignalBlocker blocker(comboSort);
-  comboSort->setCurrentIndex(prj.getSortingRoadbook());
-  if ((prj.getSortingRoadbook() > IGisProject::eSortRoadbookNone) && !prj.doCorrelation()) {
-    blocker.unblock();
-
-    QString msg =
-        tr("You want to sort waypoints along a track, but you switched off track and waypoint correlation. Do you want "
-           "to switch it on again?");
-    int res =
-        QMessageBox::question(this, tr("Correlation..."), msg, QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-    if (res == QMessageBox::Yes) {
-      prj.switchOnCorrelation();
-    } else {
-      comboSort->setCurrentIndex(IGisProject::eSortRoadbookNone);
-    }
-    timerUpdateTime->start();
-
-    mutex.unlock();
     return;
   }
 
@@ -160,14 +227,13 @@ void CDetailsPrj::slotSetupGui() {
       }
     }
   }
-  blocker.unblock();
 
   {
     CCanvasCursorLock cursorLock(Qt::WaitCursor, __func__);
     setWindowTitle(prj.getName());
     const bool isReadOnly = prj.isOnDevice() || toolReadOnly->isChecked();
     tiles->discard();
-    diary->setData(CDiaryData::build(prj, checkDetails->isChecked(), isReadOnly));
+    diary->setData(CDiaryData::build(prj, isReadOnly));
 
     QTabWidget* tabWidget = dynamic_cast<QTabWidget*>(parentWidget() ? parentWidget()->parentWidget() : nullptr);
     if (tabWidget) {
@@ -179,8 +245,6 @@ void CDetailsPrj::slotSetupGui() {
       }
     }
   }
-  comboSort->setEnabled(!prj.isOnDevice());
-  mutex.unlock();
 }
 
 void CDetailsPrj::slotLinkActivated(const QUrl& url) {
@@ -331,10 +395,239 @@ void CDetailsPrj::slotReadOnly(bool on) {
   slotSetupGui();
 }
 
-void CDetailsPrj::slotSortMode(int idx) {
-  comboSort->setEnabled(false);
-  prj.setSortingRoadbook(IGisProject::sorting_roadbook_e(idx));
-  slotSetupGui();
+QString CDetailsPrj::selectedParts() const {
+  QStringList ids;
+  for (const part_t& part : parts) {
+    if (part.widget->property("checked").toBool()) {
+      ids << part.id;
+    }
+  }
+  return ids.join(' ');
+}
+
+void CDetailsPrj::selectParts(const QString& ids) {
+  const QStringList& list = ids.split(' ');
+  for (const part_t& part : std::as_const(parts)) {
+    part.widget->setProperty("checked", list.contains(part.id));
+  }
+  diary->setParts(list);
+}
+
+void CDetailsPrj::slotPartsChanged() {
+  diary->setParts(selectedParts().split(' '));
+  markSetup();
+}
+
+bool CDetailsPrj::isUserSetup() const { return currentSetup().id < kMaxUserSetup; }
+
+bool CDetailsPrj::isSetupChanged() const {
+  const QStringList& ids = currentSetup().parts.split(' ');
+  return std::any_of(parts.cbegin(), parts.cend(), [&ids](const part_t& part) {
+    return part.widget->property("checked").toBool() != ids.contains(part.id);
+  });
+}
+
+// 2 and 3 are old modes of the roadbook
+qint32 CDetailsPrj::projectSetup() const { return qMin(prj.getDetailsSetup(), kRoadbook); }
+
+void CDetailsPrj::storeSetup() {
+  // an old mode of the roadbook is not a change
+  if (currentSetup().id != projectSetup()) {
+    prj.setDetailsSetup(currentSetup().id);
+  }
+}
+
+QList<CDetailsPrj::setup_t> CDetailsPrj::fixedSetups() {
+  return {{kDiary, tr("Diary"),
+           "totals activities tracks tracks.activities tracks.facts tracks.texts tracks.waypoints "
+           "waypoints waypoints.facts waypoints.texts routes routes.facts routes.texts areas areas.facts areas.texts"},
+          {kTrackSummary, tr("Track summary"), "totals activities tracks tracks.activities tracks.facts tracks.texts"},
+          {kRoadbook, tr("Roadbook"), "tracks tracks.facts tracks.texts tracks.roadbook"},
+          {kGeocaches, tr("Geocaches"), "waypoints waypoints.facts waypoints.texts waypoints.geocache"}};
+}
+
+CDetailsPrj::setup_t CDetailsPrj::userSetup(const QString& name, const QString& parts) {
+  const QByteArray& hash = QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha1);
+  const qint32 checksum = qFromBigEndian<quint32>(hash.constData()) % 0x3FFFFFFF;
+  return {kMaxUserSetup - 1 - checksum, name, parts};
+}
+
+QList<CDetailsPrj::setup_t> CDetailsPrj::loadUserSetups() {
+  QList<setup_t> setups;
+  SETTINGS;
+  const int N = cfg.beginReadArray(kKeySetups);
+  for (int n = 0; n < N; n++) {
+    cfg.setArrayIndex(n);
+    setups << userSetup(cfg.value("name").toString(), cfg.value("parts").toString());
+  }
+  cfg.endArray();
+  return setups;
+}
+
+void CDetailsPrj::saveUserSetups(const QList<setup_t>& setups) {
+  SETTINGS;
+  cfg.remove(kKeySetups);
+  cfg.beginWriteArray(kKeySetups, setups.size());
+  for (qsizetype n = 0; n < setups.size(); n++) {
+    cfg.setArrayIndex(n);
+    cfg.setValue("name", setups[n].name);
+    cfg.setValue("parts", setups[n].parts);
+  }
+  cfg.endArray();
+}
+
+void CDetailsPrj::listSetups(qint32 id) {
+  setups = fixedSetups();
+  SETTINGS;
+  for (setup_t& setup : setups) {
+    setup.parts = cfg.value(QString(kKeyFixedSetup).arg(setup.id), setup.parts).toString();
+  }
+  setups += loadUserSetups();
+  comboSetup->clear();
+  for (const setup_t& setup : std::as_const(setups)) {
+    comboSetup->addItem(setup.name, setup.id);
+  }
+  // the first one if the setup does not exist
+  comboSetup->setCurrentIndex(qMax(0, comboSetup->findData(id)));
+  markSetup();
+}
+
+void CDetailsPrj::markSetup() {
+  for (int i = 0; i < comboSetup->count(); i++) {
+    const bool isChanged = i == comboSetup->currentIndex() && isSetupChanged();
+    comboSetup->setItemText(i, isChanged ? setups[i].name + " *" : setups[i].name);
+  }
+  pushSaveSetup->setEnabled(isSetupChanged());
+  pushRenameSetup->setEnabled(isUserSetup());
+  pushDeleteSetup->setVisible(isUserSetup());
+  pushResetSetup->setVisible(!isUserSetup());
+  SETTINGS;
+  pushResetSetup->setEnabled(isSetupChanged() || cfg.contains(QString(kKeyFixedSetup).arg(currentSetup().id)));
+}
+
+void CDetailsPrj::slotSelectSetup(int idx) {
+  selectParts(setups[idx].parts);
+  markSetup();
+  storeSetup();
+  if (groupTrk->isChecked() && checkTrkRoadbook->isChecked()) {
+    askForCorrelation();
+  }
+}
+
+QString CDetailsPrj::askSetupName(const QString& title) {
+  const QString& name = QInputDialog::getText(this, title, tr("Enter a name for the setup."), QLineEdit::Normal,
+                                              isUserSetup() ? currentSetup().name : QString())
+                            .trimmed();
+  const QList<setup_t>& fixed = fixedSetups();
+  for (const setup_t& setup : fixed) {
+    if (setup.name == name) {
+      QMessageBox::information(this, title, tr("\"%1\" exists already. Please enter another name.").arg(name));
+      return {};
+    }
+  }
+  return name;
+}
+
+void CDetailsPrj::saveSetup(const setup_t& setup) {
+  if (setup.id < kMaxUserSetup) {
+    QList<setup_t> userSetups = loadUserSetups();
+    auto it =
+        std::find_if(userSetups.begin(), userSetups.end(), [&setup](const setup_t& s) { return s.id == setup.id; });
+    if (it == userSetups.end()) {
+      userSetups << setup;
+    } else {
+      *it = setup;
+    }
+    saveUserSetups(userSetups);
+  } else {
+    SETTINGS;
+    cfg.setValue(QString(kKeyFixedSetup).arg(setup.id), setup.parts);
+  }
+  listSetups(setup.id);
+  storeSetup();
+}
+
+void CDetailsPrj::slotSaveSetup() { saveSetup({currentSetup().id, currentSetup().name, selectedParts()}); }
+
+void CDetailsPrj::slotSaveSetupAs() {
+  const QString& title = tr("Save setup...");
+  const QString& name = askSetupName(title);
+  if (name.isEmpty()) {
+    return;
+  }
+  const setup_t& setup = userSetup(name, selectedParts());
+  if (setup.id != currentSetup().id && comboSetup->findData(setup.id) != NOIDX &&
+      QMessageBox::question(this, title, tr("\"%1\" exists already. Do you want to replace it?").arg(name)) !=
+          QMessageBox::Yes) {
+    return;
+  }
+  saveSetup(setup);
+}
+
+void CDetailsPrj::slotRenameSetup() {
+  const QString& title = tr("Rename setup...");
+  const qint32 id = currentSetup().id;
+  const QString& name = askSetupName(title);
+  if (name.isEmpty() || name == currentSetup().name) {
+    return;
+  }
+  QList<setup_t> userSetups = loadUserSetups();
+  for (const setup_t& setup : std::as_const(userSetups)) {
+    if (setup.name == name) {
+      QMessageBox::information(this, title, tr("\"%1\" exists already. Please enter another name.").arg(name));
+      return;
+    }
+  }
+  for (setup_t& setup : userSetups) {
+    if (setup.id == id) {
+      setup = userSetup(name, setup.parts);
+    }
+  }
+  saveUserSetups(userSetups);
+  // a new name is a new id: other projects with this setup show the first one
+  listSetups(userSetup(name, {}).id);
+  storeSetup();
+}
+
+void CDetailsPrj::slotDeleteSetup() {
+  const qint32 id = currentSetup().id;
+  if (QMessageBox::question(this, tr("Delete setup..."),
+                            tr("Do you want to delete \"%1\"?").arg(currentSetup().name)) != QMessageBox::Yes) {
+    return;
+  }
+  QList<setup_t> userSetups = loadUserSetups();
+  userSetups.removeIf([id](const setup_t& setup) { return setup.id == id; });
+  saveUserSetups(userSetups);
+  listSetups(kDiary);
+  slotSelectSetup(comboSetup->currentIndex());
+}
+
+void CDetailsPrj::slotResetSetup() {
+  const qint32 id = currentSetup().id;
+  if (QMessageBox::question(this, tr("Reset setup..."),
+                            tr("Do you want to reset \"%1\" to its default?").arg(currentSetup().name)) !=
+      QMessageBox::Yes) {
+    return;
+  }
+  SETTINGS;
+  cfg.remove(QString(kKeyFixedSetup).arg(id));
+  listSetups(id);
+  slotSelectSetup(comboSetup->currentIndex());
+}
+
+void CDetailsPrj::askForCorrelation() {
+  if (prj.doCorrelation() || prj.isOnDevice()) {
+    return;
+  }
+  const QString& msg =
+      tr("The roadbook needs the correlation of tracks and waypoints, which is switched off for this project. Do you "
+         "want to switch it on again?");
+  if (QMessageBox::question(this, tr("Correlation..."), msg, QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) ==
+      QMessageBox::Yes) {
+    prj.switchOnCorrelation();
+    prj.setChanged();
+    slotSetupGui();
+  }
 }
 
 void CDetailsPrj::updateData() {
