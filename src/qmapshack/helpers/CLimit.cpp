@@ -23,14 +23,15 @@
 QSet<CLimit*> CLimit::allLimits;
 
 CLimit::CLimit(const QString& cfgPath, fGetLimit getMin, fGetLimit getMax, fGetLimit getMinAuto, fGetLimit getMaxAuto,
-               fGetUnit getUnit, fMarkChanged markChanged)
+               fGetUnit getUnit, fMarkChanged markChanged, const QString& source)
     : cfgPath(cfgPath),
       funcGetMin(getMin),
       funcGetMax(getMax),
       funcGetMinAuto(getMinAuto),
       funcGetMaxAuto(getMaxAuto),
       funcGetUnit(getUnit),
-      funcMarkChanged(markChanged) {
+      funcMarkChanged(markChanged),
+      source(source) {
   allLimits << this;
 }
 
@@ -41,6 +42,12 @@ void CLimit::setMode(mode_e m) {
 
   mode = m;
 
+  if (mode == eModeUser) {
+    // user limits never set start with the range of the data
+    minUser = minUser == NOFLOAT ? funcGetMin(source) : minUser;
+    maxUser = maxUser == NOFLOAT ? funcGetMax(source) : maxUser;
+  }
+
   if (markAsChanged) {
     funcMarkChanged();
   }
@@ -48,16 +55,24 @@ void CLimit::setMode(mode_e m) {
   emit sigChanged();
 }
 
-void CLimit::setSource(const QString& src) {
-  bool isInitial = source.isEmpty();
-  if (source != src) {
-    source = src;
-    minUser = funcGetMin(source);
-    maxUser = funcGetMax(source);
-    if (!isInitial) {
-      funcMarkChanged();
-    }
+bool CLimit::isDefault() const { return mode == eModeAuto && minUser == NOFLOAT && maxUser == NOFLOAT; }
+
+void CLimit::setDefault() {
+  mode = eModeAuto;
+  minUser = NOFLOAT;
+  maxUser = NOFLOAT;
+}
+
+void CLimit::takeStored(mode_e storedMode, qreal storedMin, qreal storedMax) {
+  if (!isDefault() && (mode == eModeUser || storedMode != eModeUser)) {
+    return;
   }
+
+  // old tracks have the limits of the type double for a value without a range
+  auto valid = [](qreal val) { return qAbs(val) < NOFLOAT ? val : NOFLOAT; };
+  mode = storedMode;
+  minUser = valid(storedMin);
+  maxUser = valid(storedMax);
 }
 
 qreal CLimit::getMin() const {
@@ -137,7 +152,7 @@ void CLimit::setMax(const qreal& val) {
 
   switch (mode) {
     case eModeUser: {
-      bool markAsChanged = (maxUser == NOFLOAT) && (maxUser != val);
+      bool markAsChanged = (maxUser != NOFLOAT) && (maxUser != val);
       maxUser = val;
       if (markAsChanged) {
         funcMarkChanged();

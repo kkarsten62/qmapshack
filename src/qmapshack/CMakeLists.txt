@@ -202,6 +202,7 @@ set( SRCS
     helpers/CFolderProbe.cpp
     helpers/CInputDialog.cpp
     helpers/CLimit.cpp
+    helpers/CLimitSet.cpp
     helpers/CLinksDialog.cpp
     helpers/CMapIconSizesSetup.cpp
     helpers/CPhotoViewer.cpp
@@ -224,6 +225,7 @@ set( SRCS
     helpers/CWptIconManager.cpp
     main.cpp
     map/CMapDraw.cpp
+    map/CMapExportImgDialog.cpp
     map/CMapGEMF.cpp
     map/CMapIMG.cpp
     map/CMapItem.cpp
@@ -384,6 +386,7 @@ set( SRCS
     ../common/gis/proj_x.cpp
     ../common/shell/CShell.cpp
     ../common/shell/CShellCmd.cpp
+    ../common/export/CToolExportImg.cpp
     ../common/theme/CQmsStyle.cpp
     ../common/theme/CUiTheme.cpp
     ../common/svgticon/CSvgtIcon.cpp
@@ -627,6 +630,7 @@ set( HDRS
     gis/search/CSearch.h
     helpers/CInputDialog.h
     helpers/CLimit.h
+    helpers/CLimitSet.h
     helpers/CLinksDialog.h
     helpers/CMapIconSizesSetup.h
     helpers/CPhotoViewer.h
@@ -655,6 +659,7 @@ set( HDRS
     helpers/Tristate.h
     map/Blend2dUtil.h
     map/CMapDraw.h
+    map/CMapExportImgDialog.h
     map/CMapGEMF.h
     map/CMapIMG.h
     map/CMapItem.h
@@ -819,6 +824,7 @@ set( HDRS
     ../common/gis/proj_x.h
     ../common/shell/CShell.h
     ../common/shell/CShellCmd.h
+    ../common/export/CToolExportImg.h
     ../common/theme/CQmsStyle.h
     ../common/theme/CUiTheme.h
     ../common/svgticon/CSvgtIcon.h
@@ -962,6 +968,7 @@ set( UIS
     helpers/IToolBarSetupDialog.ui
     helpers/IVrtAdvisoryDialog.ui
     helpers/IWptIconDialog.ui
+    map/IMapExportImgDialog.ui
     map/IMapList.ui
     map/IMapPathSetup.ui
     map/IMapPropSetup.ui
@@ -1001,6 +1008,7 @@ set( UIS
     widgets/ITemplateWidget.ui
     widgets/ITextEditWidget.ui
     widgets/ITextEditWidgetSelMenu.ui
+    ../common/export/IToolExportImg.ui
 )
 
 set( RCS
@@ -1279,5 +1287,7 @@ endif()
 ###############################################################################################
 if(BUILD_TESTING)
     add_subdirectory(gis/trk/surface/test)
+    add_subdirectory(gis/trk/test)
+    add_subdirectory(helpers/test)
     add_subdirectory(map/garmin/test)
 endif()

@@ -22,9 +22,11 @@
 
 #include "CMainWindow.h"
 #include "map/CMapDraw.h"
+#include "map/CMapExportImgDialog.h"
 #include "map/CMapItem.h"
 #include "map/CMapItemDelegate.h"
 #include "misc.h"
+#include "setup/IAppSetup.h"
 
 CMapTreeWidget::CMapTreeWidget(QWidget* parent) : QTreeWidget(parent) {
   CMapItemDelegate* delegate = new CMapItemDelegate(this);
@@ -113,6 +115,7 @@ CMapList::CMapList(CCanvas* parent) : QWidget(parent), canvas(parent) {
   connect(actionMoveEnd, &QAction::triggered, this, &CMapList::slotMoveEnd);
   connect(actionRemove, &QAction::triggered, this, &CMapList::slotRemove);
   connect(actionOverviewInfo, &QAction::triggered, this, &CMapList::slotOverviewInfo);
+  connect(actionExportImg, &QAction::triggered, this, &CMapList::slotExportImg);
   connect(labelHelpFillMapList, &QLabel::linkActivated, &CMainWindow::self(),
           static_cast<void (CMainWindow::*)(const QString&)>(&CMainWindow::slotLinkActivated));
   connect(lineFilter, &QLineEdit::textChanged, this, &CMapList::slotFilter);
@@ -126,6 +129,7 @@ CMapList::CMapList(CCanvas* parent) : QWidget(parent), canvas(parent) {
   menu->addAction(actionRemove);
   menu->addSeparator();
   menu->addAction(actionOverviewInfo);
+  menu->addAction(actionExportImg);
   menu->addSeparator();
   menu->addAction(CMainWindow::self().getMapSetupAction());
   menu->setToolTipsVisible(true);
@@ -280,6 +284,9 @@ void CMapList::slotContextMenu(const QPoint& point) {
   actionMoveEnd->setEnabled(itemIsSelected && (treeWidget->itemBelow(item) != 0));
   actionRemove->setVisible(itemIsSelected && item->getStatus() == IMapItem::eStatus::Missing);
   actionOverviewInfo->setVisible(itemIsSelected && item->hasOverviewInfo());
+  const bool isVrt = itemIsSelected && item->getStatus() != IMapItem::eStatus::Missing &&
+                     QFileInfo(item->getFilename()).suffix().toLower() == "vrt";
+  actionExportImg->setVisible(isVrt && !IAppSetup::getPlatformInstance()->findExecutable("qmt_map2img").isEmpty());
 
   QPoint p = treeWidget->mapToGlobal(point);
   menu->exec(p);
@@ -290,6 +297,17 @@ void CMapList::slotOverviewInfo() {
   if (item != nullptr) {
     item->triggerOverviewAdvisory();
   }
+}
+
+void CMapList::slotExportImg() {
+  CMapItem* item = dynamic_cast<CMapItem*>(treeWidget->currentItem());
+  const QString& map2img = IAppSetup::getPlatformInstance()->findExecutable("qmt_map2img");
+  if (item == nullptr || map2img.isEmpty()) {
+    return;
+  }
+  // the main window as parent: the export goes on when this view is closed
+  CMapExportImgDialog* dlg = new CMapExportImgDialog(item->getFilename(), map2img, &CMainWindow::self());
+  dlg->show();
 }
 
 static void saveResource(const QString& name, QDir& dir) {
