@@ -1179,7 +1179,14 @@ void CGisItemTrk::deriveSecondaryData() {
   //    qDebug() << "totalElapsedSecondsMoving" << totalElapsedSecondsMoving;
 }
 
-//KKA: new start
+  /* KKA, 2026-12-11
+   * comment out for Kka_dev branch
+   * due to update to new serialzation format
+   * for track from 7 to 9
+   * needs to be monitored, whether there a anomalies
+  */
+/*
+// KKA: new start
 void CGisItemTrk::doUpdateExtremaAndExtensions() {
   updateExtremaAndExtensions();
   if (propHandler == nullptr) {
@@ -1190,7 +1197,8 @@ void CGisItemTrk::doUpdateExtremaAndExtensions() {
   }
   updateVisuals(eVisualAll, "deriveSecondaryData()");
 }
-//KKA: new end
+// KKA: new end
+*/
 
 void CGisItemTrk::findWaypointsCloseBy() {
   IGisProject* project = getParentProject();

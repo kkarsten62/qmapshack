@@ -287,9 +287,17 @@ class CGisItemTrk : public IGisItem, public IGisLine {
    */
  public:
 
-  //KKA start
+  /* KKA, 2026-12-11
+   * comment out for Kka_dev branch
+   * due to update to new serialzation format
+   * for track from 7 to 9
+   * needs to be monitored, whether there a anomalies
+  */
+  /*
+  // KKA start
   void doUpdateExtremaAndExtensions(); //KKA: new
-  //KKA end
+  // KKA end
+  */
 
   static const struct ColorizeSource unknownColorizeSource;
 

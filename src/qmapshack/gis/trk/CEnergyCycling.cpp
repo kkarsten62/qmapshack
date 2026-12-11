@@ -264,7 +264,13 @@ void CEnergyCycling::compute(CEnergyCycling::energy_set_t& energySet) {
     energySet.pedalCadenceTrk = sumPedalCadence / cntPositiveCadence; //Average cadence for the track
     energySet.pedalTorque = energySet.pedalForce * crankLength / 1000; //Average pedal torque
   }
-  trk.doUpdateExtremaAndExtensions();
+  /* KKA, 2026-12-11
+   * comment out for Kka_dev branch
+   * due to update to new serialzation format
+   * for track from 7 to 9
+   * needs to be monitored, whether there a anomalies
+  */
+  // trk.doUpdateExtremaAndExtensions();
 }
 
 /** @brief Set the "Energy Use Cycling" value to NOFLOAT which indicates a remove
