@@ -1,4 +1,9 @@
 V1.XX.X
+[QMS-1435] Fix: Uncaught ReferenceError: visibleTiles is not defined when opening a project's details
+[QMS-1436] Fix: Track graphs and range info go wrong around hidden points, value gaps and limits
+[QMS-1439] Track graphs: limits belong to the value; graphs and style: mode as combobox
+
+V1.23.0
 [QMS-1339] Documentation: English and German complete text revision
 [QMS-1343] Garmin maps: marine charts with depths, lights and buoys, highway shields, POI addresses and symbols
 [QMS-1365] Documentation: replay the documentation shots in parallel
@@ -16,6 +21,7 @@ V1.XX.X
 [QMS-1425] Remove the "tainted" mark, make read-only mode consistent and protect items on devices
 [QMS-1427] Project details: new look as an HTML page
 [QMS-1430] Project details: choose the contents, with named setups
+[QMS-1432] Export a VRT map to Garmin IMG from the map list
 
 V1.22.0
 [QMS-1217] Documentation mode: take the manual's pictures from QMapShack itself

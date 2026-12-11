@@ -22,6 +22,7 @@
 #include <QKeyEvent>
 #include <QSvgRenderer>
 #include <QtWidgets>
+#include <algorithm>
 
 #include "CMainWindow.h"
 #include "gis/CGisWorkspace.h"
@@ -46,13 +47,12 @@ const QPen IPlot::pensThin[] = {QPen(Qt::darkBlue, 2, Qt::SolidLine, Qt::RoundCa
 
 const QColor IPlot::colors[] = {QColor(Qt::blue), QColor(0, 0, 0, 0), QColor(0, 0, 0, 0), QColor(Qt::darkGreen)};
 
-int IPlot::cnt = 0;
+quint32 IPlot::lastOwnerId = 0;
 
 IPlot::IPlot(CGisItemTrk* trk, CPlotData::axistype_e type, mode_e mode, QWidget* parent)
     : QWidget(parent), INotifyTrk(CGisItemTrk::eVisualPlot), mode(mode), trk(trk), fm(font()) {
-  cnt++;
   // Not the objectName, which must not depend on how many plots were built before.
-  ownerTag = QString("IPlot%1").arg(cnt);
+  ownerTag = QString("IPlot%1").arg(++lastOwnerId);
 
   setContextMenuPolicy(Qt::CustomContextMenu);
   setMouseTracking(true);
@@ -96,8 +96,6 @@ IPlot::IPlot(CGisItemTrk* trk, CPlotData::axistype_e type, mode_e mode, QWidget*
 }
 
 IPlot::~IPlot() {
-  cnt--;
-
   if (trk) {
     trk->unregisterVisual(this);
     /*
@@ -153,7 +151,7 @@ void IPlot::setXLabel(const QString& str) {
   update();
 }
 
-void IPlot::newLine(const QPolygonF& line, const QString& label) {
+void IPlot::newLine(const QPolygonF& line, const QString& label, const QVector<qint32>& idxTotal) {
   data->lines.clear();
 
   QRectF r = line.boundingRect();
@@ -165,6 +163,7 @@ void IPlot::newLine(const QPolygonF& line, const QString& label) {
   CPlotData::line_t l;
   l.points = line;
   l.label = label;
+  l.idxTotal = idxTotal;
 
   data->badData = false;
   data->lines << l;
@@ -393,6 +392,9 @@ bool IPlot::mouseReleaseEventSimple(QMouseEvent* e) {
 
   QPoint pos = e->pos();
   posMouse1 = graphAreaContainsMousePos(pos) ? pos : NOPOINT;
+  if (posMouse1 == NOPOINT) {
+    return false;
+  }
 
   // set point of focus at track object
   qreal x = data->x().pt2val(posMouse1.x() - left);
@@ -414,6 +416,9 @@ bool IPlot::mouseReleaseEventNormal(QMouseEvent* e) {
 
   QPoint pos = e->pos();
   posMouse1 = graphAreaContainsMousePos(pos) ? pos : NOPOINT;
+  if (posMouse1 == NOPOINT) {
+    return false;
+  }
 
   // set point of focus at track object
   qreal x = data->x().pt2val(posMouse1.x() - left);
@@ -739,6 +744,40 @@ QPointF IPlot::getBasePoint(int ptx) const {
   qWarning() << "Requesting basePoint for ptx = " << ptx << "; data->ymin/max = {" << data->ymin << ",  " << data->ymax
              << "}";
   return QPointF(ptx, bottom);
+}
+
+/**
+   y of a line at the track point with index idx and position x. A point the line skips (no value) is
+   interpolated between its neighbours on the line. False if idx is outside the line.
+ */
+static bool interpolateY(const CPlotData::line_t& line, qint32 idx, qreal x, qreal& y) {
+  const QVector<qint32>& indices = line.idxTotal;
+  if (x == NOFLOAT) {
+    return false;
+  }
+
+  auto it = std::lower_bound(indices.begin(), indices.end(), idx);
+  if (it == indices.end()) {
+    return false;
+  }
+  const QPointF& pt = line.points[it - indices.begin()];
+  if (*it == idx) {
+    y = pt.y();
+    return true;
+  }
+  if (it == indices.begin()) {
+    return false;
+  }
+  const QPointF& prev = line.points[it - indices.begin() - 1];
+  y = (pt.x() == prev.x()) ? prev.y() : prev.y() + (pt.y() - prev.y()) * (x - prev.x()) / (pt.x() - prev.x());
+  return true;
+}
+
+qreal IPlot::xOfTrkPt(const CTrackData::trkpt_t& pt) const {
+  if (data->axisType == CPlotData::eAxisTime) {
+    return pt.time.isValid() ? pt.time.toSecsSinceEpoch() : NOFLOAT;
+  }
+  return pt.distance;
 }
 
 QPolygonF IPlot::getVisiblePolygon(const QPolygonF& polyline, QPolygonF& line) const {
@@ -1082,17 +1121,39 @@ void IPlot::drawDecoration(QPainter& p) {
     }
   }
 
-  if ((idxSel1 != NOIDX) && (idxSel2 != NOIDX) && !data->badData) {
+  if ((idxSel1 != NOIDX) && (idxSel2 != NOIDX) && !data->badData && !data->lines.isEmpty() && (trk != nullptr)) {
     p.setClipRect(rectGraphArea);
 
     int penIdx = 3;
 
-    const QPolygonF& polyline = data->lines.first().points.mid(idxSel1, idxSel2 - idxSel1 + 1);
+    // a line skips points without a value: select by track index, interpolate the ends
+    const CPlotData::line_t& gps = data->lines.first();
+    const CTrackData& trkData = trk->getTrackData();
+    QPolygonF polyline;
+    qreal y;
+    const CTrackData::trkpt_t* trkpt1 = trkData.getTrkPtByTotalIndex(idxSel1);
+    const qreal x1 = (trkpt1 != nullptr) ? xOfTrkPt(*trkpt1) : NOFLOAT;
+    if (interpolateY(gps, idxSel1, x1, y)) {
+      polyline << QPointF(x1, y);
+    }
+    auto idx1 = std::upper_bound(gps.idxTotal.begin(), gps.idxTotal.end(), idxSel1);
+    auto idx2 = std::lower_bound(gps.idxTotal.begin(), gps.idxTotal.end(), idxSel2);
+    for (auto idx = idx1; idx < idx2; ++idx) {
+      polyline << gps.points[idx - gps.idxTotal.begin()];
+    }
+    const CTrackData::trkpt_t* trkpt2 = trkData.getTrkPtByTotalIndex(idxSel2);
+    const qreal x2 = (trkpt2 != nullptr) ? xOfTrkPt(*trkpt2) : NOFLOAT;
+    if ((idxSel2 != idxSel1) && interpolateY(gps, idxSel2, x2, y)) {
+      polyline << QPointF(x2, y);
+    }
+
     QPolygonF line;
-    getVisiblePolygon(polyline, line);
+    if (!polyline.isEmpty()) {
+      getVisiblePolygon(polyline, line);
+    }
 
     // avoid drawing if the whole interval is outside the visible range
-    if (!(line.first().x() >= right || line.last().x() <= left)) {
+    if (!line.isEmpty() && !(line.first().x() >= right || line.last().x() <= left)) {
       // draw the background
       p.setPen(Qt::NoPen);
       p.setBrush(colors[penIdx]);
@@ -1229,17 +1290,18 @@ void IPlot::drawActivities(QPainter& p) {
 
     const CTrackData::trkpt_t* trkptBeg = trkData.getTrkPtByTotalIndex(range.idxTotalBeg);
     const CTrackData::trkpt_t* trkptEnd = trkData.getTrkPtByTotalIndex(range.idxTotalEnd);
-
-    if (data->axisType == CPlotData::eAxisTime) {
-      x1 = data->x().val2pt(trkptBeg->time.toSecsSinceEpoch());
-      x2 = data->x().val2pt(trkptEnd->time.toSecsSinceEpoch());
-    } else {
-      x1 = data->x().val2pt(trkptBeg->distance);
-      x2 = data->x().val2pt(trkptEnd->distance);
+    if ((nullptr == trkptBeg) || (nullptr == trkptEnd)) {
+      continue;
     }
 
-    if (trkptBeg != nullptr && !data->lines.isEmpty()) {
-      y1 = data->y().val2pt(data->lines[0].points[trkptBeg->idxVisible].y());
+    const qreal xBeg = xOfTrkPt(*trkptBeg);
+    x1 = data->x().val2pt(xBeg);
+    x2 = data->x().val2pt(xOfTrkPt(*trkptEnd));
+
+    // a line skips points without a value
+    qreal y;
+    if (!data->lines.isEmpty() && interpolateY(data->lines[0], trkptBeg->idxTotal, xBeg, y)) {
+      y1 = data->y().val2pt(y);
     }
 
     const CActivityTrk::desc_t& desc = CActivityTrk::getDescriptor(range.activity);
@@ -1432,29 +1494,12 @@ void IPlot::setMouseRangeFocus(const CTrackData::trkpt_t* ptRange1, const CTrack
     return;
   }
 
-  if (nullptr == ptRange1 || nullptr == ptRange2) {
+  if ((nullptr == trk) || !trk->getTrackData().getVisibleRange(ptRange1, ptRange2)) {
     idxSel1 = NOIDX;
     idxSel2 = NOIDX;
   } else {
-    if (ptRange1->idxTotal < ptRange2->idxTotal) {
-      while (ptRange1->isHidden()) {
-        ptRange1++;
-      }
-      while (ptRange2->isHidden()) {
-        ptRange2--;
-      }
-      idxSel1 = ptRange1->idxVisible;
-      idxSel2 = ptRange2->idxVisible;
-    } else {
-      while (ptRange1->isHidden()) {
-        ptRange1--;
-      }
-      while (ptRange2->isHidden()) {
-        ptRange2++;
-      }
-      idxSel1 = ptRange2->idxVisible;
-      idxSel2 = ptRange1->idxVisible;
-    }
+    idxSel1 = ptRange1->idxTotal;
+    idxSel2 = ptRange2->idxTotal;
   }
   update();
 }

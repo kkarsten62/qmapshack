@@ -21,18 +21,17 @@
 #include "CMainWindow.h"
 #include "gis/proj_x.h"
 #include "gis/trk/CGisItemTrk.h"
+#include "gis/trk/CKnownExtension.h"
 #include "gis/wpt/CGisItemWpt.h"
 #include "helpers/CDraw.h"
 #include "helpers/CSettings.h"
 #include "plot/CPlotAxis.h"
 #include "units/IUnit.h"
 
-CPlotProfile::CPlotProfile(QWidget* parent) : IPlot(nullptr, CPlotData::eAxisLinear, eModeNormal, parent) { init(); }
-
-CPlotProfile::CPlotProfile(CGisItemTrk* trk, CLimit& lim, mode_e mode, QWidget* parent)
-    : IPlot(trk, CPlotData::eAxisLinear, mode, parent), limit(&lim) {
+CPlotProfile::CPlotProfile(CGisItemTrk* trk, mode_e mode, QWidget* parent)
+    : IPlot(trk, CPlotData::eAxisLinear, mode, parent), limit(trk->getGraphLimit(CKnownExtension::internalEle)) {
   init();
-  connect(limit, &CLimit::sigChanged, this, &CPlotProfile::setLimits);
+  connect(&limit, &CLimit::sigChanged, this, &CPlotProfile::setLimits);
   setWindowTitle(trk->getNameEx());
   CPlotProfile::updateData();
 }
@@ -56,19 +55,6 @@ void CPlotProfile::init() {
   }
 }
 
-void CPlotProfile::setTrack(CGisItemTrk* track, CLimit& lim) {
-  trk = track;
-  trk->registerVisual(this);
-
-  if (limit) {
-    disconnect(limit, &CLimit::sigChanged, this, &CPlotProfile::setLimits);
-  }
-  limit = &lim;
-  connect(limit, &CLimit::sigChanged, this, &CPlotProfile::setLimits);
-
-  updateData();
-}
-
 #define Q 32
 void CPlotProfile::updateData() {
   clear();
@@ -87,6 +73,7 @@ void CPlotProfile::updateData() {
   }
 
   QPolygonF lineEle;
+  QVector<qint32> idxTotal;
   QPolygonF lineDem;
   QPolygonF coords;
 
@@ -104,6 +91,7 @@ void CPlotProfile::updateData() {
     }
 
     lineEle << QPointF(trkpt.distance, trkpt.ele * elevationFactor);
+    idxTotal << trkpt.idxTotal;
     coords << QPointF(trkpt.lon * DEG_TO_RAD, trkpt.lat * DEG_TO_RAD);
     lineDem << QPointF(trkpt.distance, NOFLOAT);
 
@@ -138,10 +126,12 @@ void CPlotProfile::updateData() {
 
   CMainWindow::self().getElevationAt(coords, lineDem);
   for (QPointF& pt : lineDem) {
-    pt.ry() *= elevationFactor;
+    if (pt.y() != NOFLOAT) {
+      pt.ry() *= elevationFactor;
+    }
   }
 
-  newLine(lineEle, "GPS");
+  newLine(lineEle, "GPS", idxTotal);
   if (!lineDem.isEmpty()) {
     addLine(lineDem, "DEM");
   }
@@ -160,7 +150,7 @@ void CPlotProfile::updateData() {
 }
 
 void CPlotProfile::setMouseFocus(const CTrackData::trkpt_t* ptMouseMove) {
-  if (nullptr == ptMouseMove) {
+  if (nullptr == ptMouseMove || ptMouseMove->isHidden()) {
     if (posMouse1 != NOPOINT) {
       posMouse1 = NOPOINT;
       needsRedraw = true;
@@ -178,8 +168,8 @@ void CPlotProfile::setMouseFocus(const CTrackData::trkpt_t* ptMouseMove) {
 
 void CPlotProfile::setLimits() {
   IPlot::setLimits();
-  data->ymin = limit->getMin() == NOFLOAT ? data->ymin : limit->getMin();
-  data->ymax = limit->getMax() == NOFLOAT ? data->ymax : limit->getMax();
+  data->ymin = limit.getMin() == NOFLOAT ? data->ymin : limit.getMin();
+  data->ymax = limit.getMax() == NOFLOAT ? data->ymax : limit.getMax();
 
   data->y().setLimits(data->ymin, data->ymax);
   resetZoom();

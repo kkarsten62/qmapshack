@@ -919,6 +919,18 @@ Per risolvere questo conflitto si può salvare una copia, forzare la versione o 
 <context>
     <name>CDetailsTrk</name>
     <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="85"/>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="168"/>
+        <source>This track</source>
+        <translation>Questa traccia</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="86"/>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="169"/>
+        <source>All tracks</source>
+        <translation>Tutte le tracce</translation>
+    </message>
+    <message>
         <location filename="../gis/trk/CDetailsTrk.cpp" line="95"/>
         <source>&lt;b&gt;Track Point Information&lt;/b&gt;&lt;br/&gt;Add a short description to a track point: right click on it in the graphs, or left click on it on the map. Points with a description get numbered bullets along the track.</source>
         <translation type="unfinished">&lt;b&gt;Informazioni sui punti traccia&lt;/b&gt;&lt;br/&gt;Aggiungi una breve descrizione a un punto traccia: clic destro sul punto nei grafici o clic sinistro sul punto nella mappa. I punti con una descrizione vengono numerati lungo la traccia.</translation>
@@ -942,6 +954,16 @@ Per risolvere questo conflitto si può salvare una copia, forzare la versione o 
         <location filename="../gis/trk/CDetailsTrk.cpp" line="201"/>
         <source>Miscellaneous</source>
         <translation>Varie</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="296"/>
+        <source>Automatic</source>
+        <translation>Automatico</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="349"/>
+        <source>Automatic (track&apos;s range)</source>
+        <translation>Automatico (intervallo della traccia)</translation>
     </message>
     <message>
         <location filename="../gis/trk/CDetailsTrk.cpp" line="489"/>
@@ -4770,6 +4792,64 @@ linea %2, colonna %3:
     </message>
 </context>
 <context>
+    <name>CMapExportImgDialog</name>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="33"/>
+        <source>Map: %1</source>
+        <translation>Mappa: %1</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="43"/>
+        <source>Export</source>
+        <translation>Esporta</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="84"/>
+        <source>Abort</source>
+        <translation>Annulla</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="84"/>
+        <source>The export is still running.
+
+Abort it and remove the incomplete file?</source>
+        <translation>L&apos;esportazione è ancora in corso.
+
+Interromperla e rimuovere il file incompleto?</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="111"/>
+        <source>Select target file...</source>
+        <translation>Seleziona il file di destinazione...</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="111"/>
+        <source>Garmin IMG (*.img)</source>
+        <translation>Garmin IMG (*.img)</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="125"/>
+        <source>Replace file</source>
+        <translation>Sostituisci file</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="126"/>
+        <source>%1 already exists.
+
+Do you want to replace it?</source>
+        <translation>%1 esiste già.
+
+Sostituirlo?</translation>
+    </message>
+    <message>
+        <location filename="../map/CMapExportImgDialog.cpp" line="166"/>
+        <source>Removed the incomplete file %1.
+</source>
+        <translation>Il file incompleto %1 è stato rimosso.
+</translation>
+    </message>
+</context>
+<context>
     <name>CMapIMG</name>
     <message>
         <location filename="../map/CMapIMG.cpp" line="593"/>
@@ -5416,7 +5496,7 @@ Verranno usati i tipi interni.</translation>
 <context>
     <name>CMapList</name>
     <message>
-        <location filename="../map/CMapList.cpp" line="312"/>
+        <location filename="../map/CMapList.cpp" line="330"/>
         <source>Where do you want to store maps?</source>
         <translation>Dove vuoi salvare le mappe?</translation>
     </message>
@@ -10259,6 +10339,95 @@ linea %2, colonna %3:
     </message>
 </context>
 <context>
+    <name>CToolExportImg</name>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="29"/>
+        <source>required</source>
+        <translation>obbligatorio</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="33"/>
+        <source>default: 1</source>
+        <translation>predefinito: 1</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="34"/>
+        <location filename="../../common/export/CToolExportImg.cpp" line="35"/>
+        <source>default: the description</source>
+        <translation>predefinito: la descrizione</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="36"/>
+        <source>default: empty</source>
+        <translation>predefinito: vuoto</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="37"/>
+        <source>default: none</source>
+        <translation>predefinito: nessuno</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="38"/>
+        <source>default: 20</source>
+        <translation>predefinito: 20</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="57"/>
+        <source>The map&apos;s name. The device lists the map by it in its map list. At most 50 characters.</source>
+        <translation>Il nome della mappa. Con questo nome il dispositivo elenca la mappa nel suo elenco delle mappe. Al massimo 50 caratteri.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="60"/>
+        <source>The number of the map&apos;s first tile, 8 digits; a large map has several tiles, numbered on from this one. Every map on a device needs numbers of its own: maps whose numbers overlap get in each other&apos;s way.</source>
+        <translation>Il numero del primo riquadro della mappa, 8 cifre; una mappa grande ha più riquadri, numerati a partire da questo. Ogni mappa su un dispositivo ha bisogno di numeri propri: mappe i cui numeri si sovrappongono si ostacolano a vicenda.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="63"/>
+        <source>Identifies the map on the device, 1 to 65535. Every map on a device needs a family ID of its own.</source>
+        <translation>Identifica la mappa sul dispositivo, da 1 a 65535. Ogni mappa su un dispositivo ha bisogno di un proprio ID famiglia.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="65"/>
+        <source>Product within the family, 1 to 65535. Stored in the map; where a device shows or uses it is not known.</source>
+        <translation>Prodotto all&apos;interno della famiglia, da 1 a 65535. Memorizzato nella mappa; non è noto dove un dispositivo lo mostri o lo usi.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="68"/>
+        <source>Name of the map family. Stored in the map; where a device shows it is not known.</source>
+        <translation>Nome della famiglia di mappe. Memorizzato nella mappa; non è noto dove un dispositivo lo mostri.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="70"/>
+        <source>Name of the map series. Stored in the map; where a device shows it is not known.</source>
+        <translation>Nome della serie di mappe. Memorizzato nella mappa; non è noto dove un dispositivo lo mostri.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="72"/>
+        <source>Name of the area the map covers. Stored in the map; where a device shows it is not known.</source>
+        <translation>Nome dell&apos;area coperta dalla mappa. Memorizzato nella mappa; non è noto dove un dispositivo lo mostri.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="74"/>
+        <source>Copyright notice. Stored in the map; where a device shows it is not known.</source>
+        <translation>Nota di copyright. Memorizzata nella mappa; non è noto dove un dispositivo la mostri.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="76"/>
+        <source>0 to 255. Where maps overlap, the one with the higher value is drawn on top.</source>
+        <translation>Da 0 a 255. Dove le mappe si sovrappongono, viene disegnata sopra quella con il valore più alto.</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="146"/>
+        <source>Export failed</source>
+        <translation>Esportazione non riuscita</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/CToolExportImg.cpp" line="147"/>
+        <source>Could not create a temporary folder: %1</source>
+        <translation>Impossibile creare una cartella temporanea: %1</translation>
+    </message>
+</context>
+<context>
     <name>CTwoNavProject</name>
     <message>
         <location filename="../gis/tnv/CTwoNavProject.cpp" line="75"/>
@@ -14523,6 +14692,11 @@ Light comes from the northwest.</source>
         <translation>Massimo</translation>
     </message>
     <message>
+        <location filename="../gis/trk/IDetailsTrk.ui" line="701"/>
+        <source>Line width: for this track only, or shared by all tracks with this setting</source>
+        <translation>Spessore della linea: solo per questa traccia o condiviso da tutte le tracce con questa impostazione</translation>
+    </message>
+    <message>
         <location filename="../gis/trk/IDetailsTrk.ui" line="956"/>
         <source>Minimum</source>
         <translation>Minimo</translation>
@@ -14546,6 +14720,16 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/IDetailsTrk.ui" line="637"/>
         <source>Width</source>
         <translation>Spessore</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/IDetailsTrk.ui" line="647"/>
+        <source>Arrows: for this track only, or shared by all tracks with this setting</source>
+        <translation>Frecce: solo per questa traccia o condivise da tutte le tracce con questa impostazione</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/IDetailsTrk.ui" line="664"/>
+        <source>Limits of the color gradient: automatic, for this track only, or shared by all tracks with this setting</source>
+        <translation>Limiti della sfumatura di colore: automatici, solo per questa traccia o condivisi da tutte le tracce con questa impostazione</translation>
     </message>
     <message>
         <location filename="../gis/trk/IDetailsTrk.ui" line="842"/>
@@ -14616,6 +14800,13 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/IDetailsTrk.ui" line="1213"/>
         <source>min.</source>
         <translation>min.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/IDetailsTrk.ui" line="998"/>
+        <location filename="../gis/trk/IDetailsTrk.ui" line="1005"/>
+        <location filename="../gis/trk/IDetailsTrk.ui" line="1012"/>
+        <source>Limits of the value: automatic, for this track only, or shared by all tracks with this setting</source>
+        <translation>Limiti del valore: automatici, solo per questa traccia o condivisi da tutte le tracce con questa impostazione</translation>
     </message>
     <message>
         <location filename="../gis/trk/IDetailsTrk.ui" line="1532"/>
@@ -16936,6 +17127,29 @@ Nome file: %1</translation>
     </message>
 </context>
 <context>
+    <name>IMapExportImgDialog</name>
+    <message>
+        <location filename="../map/IMapExportImgDialog.ui" line="14"/>
+        <source>Export to Garmin IMG</source>
+        <translation>Esporta in Garmin IMG</translation>
+    </message>
+    <message>
+        <location filename="../map/IMapExportImgDialog.ui" line="32"/>
+        <source>Target file</source>
+        <translation>File di destinazione</translation>
+    </message>
+    <message>
+        <location filename="../map/IMapExportImgDialog.ui" line="45"/>
+        <source>Select the target file</source>
+        <translation>Seleziona il file di destinazione</translation>
+    </message>
+    <message>
+        <location filename="../map/IMapExportImgDialog.ui" line="48"/>
+        <source>...</source>
+        <translation>...</translation>
+    </message>
+</context>
+<context>
     <name>IMapIconSizesSetup</name>
     <message>
         <location filename="../helpers/IMapIconSizesSetup.ui" line="20"/>
@@ -17035,6 +17249,16 @@ Nome file: %1</translation>
     <message>
         <source>Reload Maps</source>
         <translation type="vanished">Ricarica la lista mappe</translation>
+    </message>
+    <message>
+        <location filename="../map/IMapList.ui" line="240"/>
+        <source>Export to Garmin IMG...</source>
+        <translation>Esporta in Garmin IMG...</translation>
+    </message>
+    <message>
+        <location filename="../map/IMapList.ui" line="243"/>
+        <source>Export this map to a Garmin IMG map for devices</source>
+        <translation>Esporta questa mappa in una mappa Garmin IMG per dispositivi</translation>
     </message>
     <message>
         <location filename="../map/IMapList.ui" line="198"/>
@@ -20764,6 +20988,64 @@ digita semplicemente la nuova ora/data.</translation>
         <location filename="../helpers/IToolBarSetupDialog.ui" line="23"/>
         <source>Toolbar is visible in Fullscreen-mode</source>
         <translation>La barra degli strumenti è visibile in modalità tutto-schermo</translation>
+    </message>
+</context>
+<context>
+    <name>IToolExportImg</name>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="14"/>
+        <source>Form</source>
+        <translation>Scheda</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="35"/>
+        <source>Garmin IMG</source>
+        <translation>Garmin IMG</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="50"/>
+        <source>Description</source>
+        <translation>Descrizione</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="63"/>
+        <source>Map ID</source>
+        <translation>ID mappa</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="76"/>
+        <source>Family ID</source>
+        <translation>ID famiglia</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="89"/>
+        <source>Product ID</source>
+        <translation>ID prodotto</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="102"/>
+        <source>Family name</source>
+        <translation>Nome famiglia</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="115"/>
+        <source>Series name</source>
+        <translation>Nome serie</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="128"/>
+        <source>Area name</source>
+        <translation>Nome area</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="141"/>
+        <source>Copyright notice</source>
+        <translation>Nota di copyright</translation>
+    </message>
+    <message>
+        <location filename="../../common/export/IToolExportImg.ui" line="154"/>
+        <source>Draw priority</source>
+        <translation>Priorità di disegno</translation>
     </message>
 </context>
 <context>

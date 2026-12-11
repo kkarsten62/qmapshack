@@ -16,7 +16,7 @@
 
 **********************************************************************************************/
 
-#include "tool/export/CToolExportImg.h"
+#include "export/CToolExportImg.h"
 
 #include <QtWidgets>
 #include <algorithm>
@@ -135,6 +135,19 @@ void CToolExportImg::loadSettings(QSettings& cfg) {
 bool CToolExportImg::isComplete() const {
   const QList<QLineEdit*>& lines = findChildren<QLineEdit*>();
   return std::all_of(lines.begin(), lines.end(), [this](const QLineEdit* line) { return isValid(line); });
+}
+
+void CToolExportImg::setDescription(const QString& text) { lineDescription->setText(text); }
+
+std::unique_ptr<QTemporaryDir> CToolExportImg::createWorkDir(QWidget* parent) {
+  // a killed qmt_map2img leaves its working folder: give it one to remove afterwards
+  auto dir = std::make_unique<QTemporaryDir>(QDir::temp().filePath("qmt_map2img-XXXXXX"));
+  if (!dir->isValid()) {
+    QMessageBox::warning(parent, tr("Export failed"),
+                         tr("Could not create a temporary folder: %1").arg(dir->errorString()));
+    return nullptr;
+  }
+  return dir;
 }
 
 QStringList CToolExportImg::getArgs() const {
