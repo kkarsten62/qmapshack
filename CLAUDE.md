@@ -46,7 +46,7 @@ src/
   nothing was run and what would settle it. GUI steps (clicks, dialogs): run the app on `Xephyr :7` with its own
   `HOME`/`XDG_*` (`-c <conf>` replaces only the settings; the workspace database stays in `userDataPath()`, and a run
   stopped by `timeout` saves its state back into `<conf>`), drive it with `xdotool`, read `import -display :7 -window root` screenshots; stop both by PID.
-  The Xephyr window goes on the user's right monitor: `-screen <w>x<h>+<x>+<y>`, its offset from `xrandr --listmonitors`.
+  The Xephyr window goes on the user's left, built-in screen (eDP at +0+0): `-screen 1600x1000+60+30`.
   QMapTool finds its helper tools (`qmt_*`, GDAL) only through `PATH` on Linux: put `build/bin` first. A second start
   hands over to a running instance and exits, so start through `bash -c '… exec qmaptool …'` to stop it by its own PID.
   A map is keyed by the MD5 of its first 4096 bytes: a swapped file needs its key renamed in the config, and an
@@ -58,10 +58,9 @@ src/
   `ninja -t compdb` with `-fsyntax-only`; a header is checked through a `.cpp`). Catches shadowing and stale identifiers; not
   moc, AUTOUIC, linking, or anything inside `#if defined(Q_OS_WIN32)`.
 - **Read `README_CODING.md` before writing code**, not at PR time: Qt types, `override`, theme colours, `tr()`.
-- **Clang-Tidy and Clazy before a PR** (`README_CODING.md`): Qt Creator's binaries in
-  `/opt/Qt/Tools/QtCreator/libexec/qtcreator/clang/bin`, not on `PATH`; `ninja -C build -t compdb > <scratch>/compile_commands.json`,
-  then `clang-tidy -p <scratch> <files>` and `clazy-standalone -p <scratch> <files>`. `#pragma pack` from `CGarminImg.h`
-  is known.
+- **Clang-Tidy and Clazy before a PR** (`README_CODING.md`): `/usr/bin/clang-tidy` and `/usr/bin/clazy-standalone`;
+  `ninja -C build -t compdb > <scratch>/compile_commands.json`, then `clang-tidy -p <scratch> <files>` and
+  `clazy-standalone -p <scratch>/compile_commands.json <files>`. `#pragma pack` from `CGarminImg.h` is known.
 - **Never commit or push** without being asked for that specific change.
 - **Folding fixes into a branch's commits**: one `--fixup` per group of whole files, into the last commit touching
   them; files using each other's new API go together. Then `rebase -i --autosquash --exec '<build>'` and check
