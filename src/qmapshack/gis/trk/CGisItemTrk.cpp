@@ -908,8 +908,8 @@ void CGisItemTrk::updateSurface() {
   if (propHandler != nullptr) {
     propHandler->setupData();
   }
-  // only the details (Surface tab, color source) and the legend show surfaces, plots and tables don't
-  updateVisuals(eVisualDetails | eVisualColorLegend, "updateSurface()");
+  // only the details (Surface tab, color source), the legend and the table of track points show surfaces
+  updateVisuals(eVisualDetails | eVisualColorLegend | eVisualSurface, "updateSurface()");
   // the map shows the surfaces only as color source
   if (CKnownExtension::get(getColorizeSource()).isCategorical()) {
     CSurfaceDbManager::self().triggerCanvasUpdate();
@@ -957,6 +957,13 @@ void CGisItemTrk::consolidatePoints() {
 
     seg.pts.first().unsetFlag(CTrackData::trkpt_t::eFlagSubpt);
     seg.pts.last().unsetFlag(CTrackData::trkpt_t::eFlagSubpt);
+
+    // a point with a description is never hidden; a file may still carry one
+    for (CTrackData::trkpt_t& pt : seg.pts) {
+      if (!pt.desc.isEmpty()) {
+        pt.unsetFlag(CTrackData::trkpt_t::eFlagHidden);
+      }
+    }
   }
 }
 
@@ -1020,11 +1027,15 @@ void CGisItemTrk::deriveSecondaryData() {
       trkpt.elapsedSeconds = trkpt.time.toMSecsSinceEpoch() / 1000.0 - timestampStart;
 
       // ascent descent
-      if (lastEle != NOINT) {
-        qint32 delta = trkpt.ele - lastEle;
+      trkpt.ascent = lastTrkpt->ascent;
+      trkpt.descent = lastTrkpt->descent;
 
-        trkpt.ascent = lastTrkpt->ascent;
-        trkpt.descent = lastTrkpt->descent;
+      if (trkpt.ele == NOINT) {
+        // no elevation: keep the sums, continue from the last valid elevation
+      } else if (lastEle == NOINT) {
+        lastEle = trkpt.ele;
+      } else {
+        qint32 delta = trkpt.ele - lastEle;
 
         if (qAbs(delta) >= ASCENT_THRESHOLD) {
           const qint32 step = (delta / ASCENT_THRESHOLD) * ASCENT_THRESHOLD;

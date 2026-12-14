@@ -928,9 +928,34 @@ Para resolver este conflicto puedes crear una copia y guardarla , forzar tu vers
         <translation>Todos los tracks</translation>
     </message>
     <message>
-        <location filename="../gis/trk/CDetailsTrk.cpp" line="95"/>
-        <source>&lt;b&gt;Track Point Information&lt;/b&gt;&lt;br/&gt;Add a short description to a track point: right click on it in the graphs, or left click on it on the map. Points with a description get numbered bullets along the track.</source>
-        <translation type="unfinished">&lt;b&gt;Información de puntos del track&lt;/b&gt;&lt;br/&gt;Añade una breve descripción a un punto del track: haz clic con el botón derecho sobre él en los gráficos, o con el izquierdo sobre él en el mapa. Los puntos con descripción se marcan con viñetas numeradas a lo largo del track.</translation>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="101"/>
+        <source>&lt;b&gt;Track Point Information&lt;/b&gt;&lt;br/&gt;Add a short description to a track point: right click on it in the graphs, or left click on it on the map. Points with a description get numbered bullets along the track. Waypoints of the project close to the track are listed as well.</source>
+        <translation>&lt;b&gt;Información de puntos del track&lt;/b&gt;&lt;br/&gt;Añade una breve descripción a un punto del track: haz clic con el botón derecho sobre él en los gráficos, o con el izquierdo sobre él en el mapa. Los puntos con descripción se marcan con viñetas numeradas a lo largo del track. También se muestran los waypoints del proyecto cercanos al track.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="129"/>
+        <source>All points</source>
+        <translation>Todos los puntos</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="130"/>
+        <source>Visible</source>
+        <translation>Visibles</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="131"/>
+        <source>Hidden</source>
+        <translation>Ocultos</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="132"/>
+        <source>Invalid</source>
+        <translation>Inválidos</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="133"/>
+        <source>With description</source>
+        <translation>Con descripción</translation>
     </message>
     <message>
         <location filename="../gis/trk/CDetailsTrk.cpp" line="192"/>
@@ -981,6 +1006,101 @@ Para resolver este conflicto puedes crear una copia y guardarla , forzar tu vers
         <location filename="../gis/trk/CDetailsTrk.cpp" line="573"/>
         <source> - Computation needs valid time, elevation and slope data.</source>
         <translation> - Para el cálculo se necesitan datos validos de tiempo, altitud y pendiente.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="217"/>
+        <source>Hide Points (Douglas Peuker)</source>
+        <translation>Ocultar Puntos (Douglas Peuker)</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="219"/>
+        <source>Hide Zero Speed Drift</source>
+        <translation>Ocultar ovillos de las paradas</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="221"/>
+        <source>Hide Invalid Points</source>
+        <translation>Ocultar puntos inválidos</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="222"/>
+        <source>Reset Hidden Track Points</source>
+        <translation>Restaurar los Puntos Ocultos del Track</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="223"/>
+        <source>Remove Track Points</source>
+        <translation>Eliminar puntos del Track</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="226"/>
+        <source>Smooth Profile (Median Method)</source>
+        <translation>Suavizar Perfil (Mediana)</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="228"/>
+        <source>Interpolate Elevation Data</source>
+        <translation>Interpolar datos de altitud</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="230"/>
+        <source>Replace Elevation Data</source>
+        <translation>Reemplazar Datos de altitud</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="232"/>
+        <source>Offset Elevation</source>
+        <translation>Desplazar altitud</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="235"/>
+        <source>Change Time</source>
+        <translation>Cambiar Fecha/hora</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="236"/>
+        <source>Obscure Timestamps</source>
+        <translation>Incrementar o eliminar marcas de tiempo</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="237"/>
+        <source>Change Speed</source>
+        <translation>Modificar Velocidad</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="240"/>
+        <source>Remove Extension from all Track Points</source>
+        <translation>Eliminar extensión para todos los puntos del track</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="242"/>
+        <source>Split Segments into Tracks</source>
+        <translation>Convertir segmentos en tracks</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="244"/>
+        <source>Convert track subpoints to points</source>
+        <translation>Convertir subpuntos del track en puntos</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="246"/>
+        <source>Calculate Terrain Slope</source>
+        <translation>Calcular la pendiente del terreno</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="248"/>
+        <source>Change Start Point</source>
+        <translation>Cambiar punto de Inicio</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="250"/>
+        <source>Cut Loops</source>
+        <translation>Cortar bucles</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="251"/>
+        <source>Split Track</source>
+        <translation>Dividir track</translation>
     </message>
 </context>
 <context>
@@ -6194,6 +6314,14 @@ Estructura desconocida.</translation>
     </message>
 </context>
 <context>
+    <name>CPlotTrack</name>
+    <message>
+        <location filename="../plot/CPlotTrack.cpp" line="56"/>
+        <source>Show the surroundings of the point in focus</source>
+        <translation>Mostrar los alrededores del punto enfocado</translation>
+    </message>
+</context>
+<context>
     <name>CPoiFilePOI</name>
     <message>
         <location filename="../poi/CPoiFilePOI.cpp" line="85"/>
@@ -10194,6 +10322,16 @@ de %2, creada %3</translation>
         <location filename="../gis/trk/CTableTrkInfo.cpp" line="27"/>
         <source>Delete</source>
         <translation>Borrar</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrkInfo.cpp" line="60"/>
+        <source>Distance</source>
+        <translation>Distancia</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrkInfo.cpp" line="61"/>
+        <source>Elev.</source>
+        <translation>Alt.</translation>
     </message>
     <message>
         <location filename="../gis/trk/CTableTrkInfo.cpp" line="54"/>
@@ -15373,6 +15511,26 @@ Light comes from the northwest.</source>
         <source>&lt;b&gt;Change Start Point&lt;/b&gt;</source>
         <translation>&lt;b&gt;Cambiar punto de Inicio&lt;/b&gt;</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="35"/>
+        <source>Start the track at one of the waypoints attached to it.</source>
+        <translation>Empezar el track en uno de sus waypoints asociados.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="50"/>
+        <source>Start at</source>
+        <translation>Empezar en</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterDelete</name>
@@ -15395,6 +15553,16 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterDelete.ui" line="67"/>
         <source>...</source>
         <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDelete.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDelete.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>
@@ -15423,6 +15591,26 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="100"/>
         <source>...</source>
         <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="35"/>
+        <source>Remove the values of an extension from all track points.</source>
+        <translation>Eliminar los valores de una extensión de todos los puntos del track.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="50"/>
+        <source>Extension</source>
+        <translation>Extensión</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>
@@ -15457,6 +15645,21 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDouglasPeuker.ui" line="35"/>
+        <source>Hide track points that are closer than the distance to the line between their neighboring points.</source>
+        <translation>Ocultar los puntos del track que estén más cerca que la distancia de la línea entre sus puntos vecinos.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDouglasPeuker.ui" line="50"/>
+        <source>Distance</source>
+        <translation>Distancia</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDouglasPeuker.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterInterpolateElevation</name>
@@ -15490,6 +15693,16 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInterpolateElevation.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInterpolateElevation.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterInvalid</name>
@@ -15512,6 +15725,16 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterInvalid.ui" line="63"/>
         <source>...</source>
         <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInvalid.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInvalid.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>
@@ -15546,6 +15769,16 @@ Light comes from the northwest.</source>
         <source>Cut loops into separate tracks</source>
         <translation>Cortar los bucles en tracks independendientes.</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterLoopsCut.ui" line="50"/>
+        <source>Minimum loop length</source>
+        <translation>Longitud mínima del bucle</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterLoopsCut.ui" line="113"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterMedian</name>
@@ -15573,6 +15806,26 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterMedian.ui" line="102"/>
         <source>...</source>
         <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="35"/>
+        <source>Smooth the elevation of the track points with a median filter.</source>
+        <translation>Suavizar la altitud de los puntos del track con un filtro de mediana.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="50"/>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="93"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="96"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>
@@ -15607,6 +15860,26 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="35"/>
+        <source>Move the track in time so that it starts at the given time.</source>
+        <translation>Desplazar el track en el tiempo para que empiece a la hora indicada.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="50"/>
+        <source>Start</source>
+        <translation>Inicio</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="98"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="101"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterObscureDate</name>
@@ -15640,6 +15913,26 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="35"/>
+        <source>Increase the timestamp by a fixed value with each track point. 0 sec. will remove timestamps.</source>
+        <translation>Incrementar la marca de tiempo en un valor fijo con cada punto del track. 0 seg. elimina las marcas de tiempo.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="50"/>
+        <source>Increment</source>
+        <translation>Incremento</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="84"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="87"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterOffsetElevation</name>
@@ -15668,6 +15961,26 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="35"/>
+        <source>Add an offset to the elevation of all track points.</source>
+        <translation>Añadir una corrección a la altitud de todos los puntos del track.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="50"/>
+        <source>Offset</source>
+        <translation>Corrección</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="90"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="93"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterReplaceElevation</name>
@@ -15691,6 +16004,26 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="35"/>
+        <source>Replace elevation of track points with the values from loaded DEM files in a view.</source>
+        <translation>Reemplazar la altitud de los puntos del track con los valores de los DEM cargados en una vista.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="50"/>
+        <source>View</source>
+        <translation>Vista</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterReset</name>
@@ -15713,6 +16046,16 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterReset.ui" line="54"/>
         <source>...</source>
         <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReset.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReset.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>
@@ -15757,6 +16100,21 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterSpeed.ui" line="117"/>
         <source>...</source>
         <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSpeed.ui" line="35"/>
+        <source>Recalculate the timestamps of the track points from the speed of an activity.</source>
+        <translation>Recalcular las marcas de tiempo de los puntos del track a partir de la velocidad de una actividad.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSpeed.ui" line="50"/>
+        <source>Activity</source>
+        <translation>Actividad</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSpeed.ui" line="130"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>
@@ -15880,6 +16238,16 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSplitSegment.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSplitSegment.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterSplitTrack</name>
@@ -15908,6 +16276,11 @@ Light comes from the northwest.</source>
         <source>Split track into multiple shorter tracks</source>
         <translation type="unfinished">Dividir el track en varios tracks más cortos</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSplitTrack.ui" line="113"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterSubPt2Pt</name>
@@ -15931,6 +16304,21 @@ Light comes from the northwest.</source>
         <source>...</source>
         <translation>...</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSubPt2Pt.ui" line="35"/>
+        <source>Convert subpoints obtained from routing to ordinary track points</source>
+        <translation>Convertir subpuntos creados por el enrutamiento en puntos de track</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSubPt2Pt.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSubPt2Pt.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
 </context>
 <context>
     <name>IFilterTerrainSlope</name>
@@ -15953,6 +16341,16 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterTerrainSlope.ui" line="67"/>
         <source>...</source>
         <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterTerrainSlope.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Aplicar filtro.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterTerrainSlope.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>
@@ -15991,6 +16389,16 @@ Light comes from the northwest.</source>
         <location filename="../gis/trk/filter/IFilterZeroSpeedDriftCleaner.ui" line="152"/>
         <source>Hide zero speed drift knots</source>
         <translation>Ocultar ovillos de las paradas</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterZeroSpeedDriftCleaner.ui" line="35"/>
+        <source>Hide knots of track points recorded during a break.</source>
+        <translation>Ocultar los ovillos de puntos del track grabados durante una parada.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterZeroSpeedDriftCleaner.ui" line="136"/>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>

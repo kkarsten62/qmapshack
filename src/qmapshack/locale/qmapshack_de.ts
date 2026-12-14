@@ -928,9 +928,34 @@ Um den Konflikt zu lösen, erstellen und speichern Sie einen Klon, erzwingen Ihr
         <translation>Alle Tracks</translation>
     </message>
     <message>
-        <location filename="../gis/trk/CDetailsTrk.cpp" line="95"/>
-        <source>&lt;b&gt;Track Point Information&lt;/b&gt;&lt;br/&gt;Add a short description to a track point: right click on it in the graphs, or left click on it on the map. Points with a description get numbered bullets along the track.</source>
-        <translation>&lt;b&gt;Trackpunktinformation&lt;/b&gt;&lt;br/&gt;Fügen Sie einem Trackpunkt eine kurze Beschreibung hinzu: mit einem Rechtsklick auf den Punkt in den Graphen oder einem Linksklick auf den Punkt in der Karte. Punkte mit Beschreibung werden entlang des Tracks nummeriert markiert.</translation>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="101"/>
+        <source>&lt;b&gt;Track Point Information&lt;/b&gt;&lt;br/&gt;Add a short description to a track point: right click on it in the graphs, or left click on it on the map. Points with a description get numbered bullets along the track. Waypoints of the project close to the track are listed as well.</source>
+        <translation>&lt;b&gt;Trackpunktinformation&lt;/b&gt;&lt;br/&gt;Fügen Sie einem Trackpunkt eine kurze Beschreibung hinzu: mit einem Rechtsklick auf den Punkt in den Graphen oder einem Linksklick auf den Punkt in der Karte. Punkte mit Beschreibung werden entlang des Tracks nummeriert markiert. Wegpunkte des Projekts in der Nähe des Tracks werden ebenfalls aufgeführt.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="129"/>
+        <source>All points</source>
+        <translation>Alle Punkte</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="130"/>
+        <source>Visible</source>
+        <translation>Sichtbare</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="131"/>
+        <source>Hidden</source>
+        <translation>Ausgeblendete</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="132"/>
+        <source>Invalid</source>
+        <translation>Ungültige</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="133"/>
+        <source>With description</source>
+        <translation>Mit Beschreibung</translation>
     </message>
     <message>
         <location filename="../gis/trk/CDetailsTrk.cpp" line="192"/>
@@ -981,6 +1006,101 @@ Um den Konflikt zu lösen, erstellen und speichern Sie einen Klon, erzwingen Ihr
         <location filename="../gis/trk/CDetailsTrk.cpp" line="573"/>
         <source> - Computation needs valid time, elevation and slope data.</source>
         <translation> - Berechnung bedingt korrekte Zeit-, Höhen- und Steigungsdaten.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="217"/>
+        <source>Hide Points (Douglas Peuker)</source>
+        <translation>Trackpunkte ausblenden (Douglas Peuker)</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="219"/>
+        <source>Hide Zero Speed Drift</source>
+        <translation>Pausenknödel ausblenden</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="221"/>
+        <source>Hide Invalid Points</source>
+        <translation>Ungültige Punkte ausblenden</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="222"/>
+        <source>Reset Hidden Track Points</source>
+        <translation>Ausgeblendete Trackpunkte wiederherstellen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="223"/>
+        <source>Remove Track Points</source>
+        <translation>Trackpunkte entfernen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="226"/>
+        <source>Smooth Profile (Median Method)</source>
+        <translation>Profil glätten (Median-Methode)</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="228"/>
+        <source>Interpolate Elevation Data</source>
+        <translation>Höhendaten interpolieren</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="230"/>
+        <source>Replace Elevation Data</source>
+        <translation>Höhendaten ersetzen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="232"/>
+        <source>Offset Elevation</source>
+        <translation>Höhenversatz</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="235"/>
+        <source>Change Time</source>
+        <translation>Zeit ändern</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="236"/>
+        <source>Obscure Timestamps</source>
+        <translation>Zeitstempel verschleiern</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="237"/>
+        <source>Change Speed</source>
+        <translation>Geschwindigkeit ändern</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="240"/>
+        <source>Remove Extension from all Track Points</source>
+        <translation>Erweiterung von allen Trackpunkten entfernen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="242"/>
+        <source>Split Segments into Tracks</source>
+        <translation>Tracksegmente in Tracks umwandeln</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="244"/>
+        <source>Convert track subpoints to points</source>
+        <translation>Zwischenpunkte in Trackpunkte umwandeln</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="246"/>
+        <source>Calculate Terrain Slope</source>
+        <translation>Hangneigung berechnen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="248"/>
+        <source>Change Start Point</source>
+        <translation>Anfangspunkt ändern</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="250"/>
+        <source>Cut Loops</source>
+        <translation>Schleifen zerteilen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CDetailsTrk.cpp" line="251"/>
+        <source>Split Track</source>
+        <translation>Track zerlegen</translation>
     </message>
 </context>
 <context>
@@ -6349,6 +6469,14 @@ Abbrechen und bereits teilweise geschriebene Dateien entfernen?</translation>
     </message>
 </context>
 <context>
+    <name>CPlotTrack</name>
+    <message>
+        <location filename="../plot/CPlotTrack.cpp" line="56"/>
+        <source>Show the surroundings of the point in focus</source>
+        <translation>Die Umgebung des Punkts im Fokus zeigen</translation>
+    </message>
+</context>
+<context>
     <name>CPoiFilePOI</name>
     <message>
         <location filename="../poi/CPoiFilePOI.cpp" line="85"/>
@@ -10298,6 +10426,16 @@ von %2, erstellt %3</translation>
         <location filename="../gis/trk/CTableTrkInfo.cpp" line="27"/>
         <source>Delete</source>
         <translation>Löschen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrkInfo.cpp" line="60"/>
+        <source>Distance</source>
+        <translation>Entfernung</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrkInfo.cpp" line="61"/>
+        <source>Elev.</source>
+        <translation>Höhe</translation>
     </message>
     <message>
         <location filename="../gis/trk/CTableTrkInfo.cpp" line="54"/>
@@ -15509,6 +15647,26 @@ nach der Höhe.</translation>
         <source>&lt;b&gt;Change Start Point&lt;/b&gt;</source>
         <translation>&lt;b&gt;Anfangspunkt ändern&lt;/b&gt;</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="35"/>
+        <source>Start the track at one of the waypoints attached to it.</source>
+        <translation>Den Track an einem seiner angehängten Wegpunkte beginnen lassen.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="50"/>
+        <source>Start at</source>
+        <translation>Beginnen bei</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterChangeStartPoint.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterDelete</name>
@@ -15531,6 +15689,16 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterDelete.ui" line="67"/>
         <source>...</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDelete.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDelete.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
@@ -15559,6 +15727,26 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="100"/>
         <source>...</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="35"/>
+        <source>Remove the values of an extension from all track points.</source>
+        <translation>Die Werte einer Erweiterung von allen Trackpunkten entfernen.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="50"/>
+        <source>Extension</source>
+        <translation>Erweiterung</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDeleteExtension.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
@@ -15593,6 +15781,21 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDouglasPeuker.ui" line="35"/>
+        <source>Hide track points that are closer than the distance to the line between their neighboring points.</source>
+        <translation>Trackpunkte ausblenden, die näher als der Abstand an der Linie zwischen ihren Nachbarpunkten liegen.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDouglasPeuker.ui" line="50"/>
+        <source>Distance</source>
+        <translation>Abstand</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterDouglasPeuker.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterInterpolateElevation</name>
@@ -15626,6 +15829,16 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInterpolateElevation.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInterpolateElevation.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterInvalid</name>
@@ -15648,6 +15861,16 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterInvalid.ui" line="63"/>
         <source>...</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInvalid.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterInvalid.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
@@ -15682,6 +15905,16 @@ nach der Höhe.</translation>
         <source>Cut loops into separate tracks</source>
         <translation>Schleifen in einzelne Tracks zerteilen</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterLoopsCut.ui" line="50"/>
+        <source>Minimum loop length</source>
+        <translation>Minimale Schleifenlänge</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterLoopsCut.ui" line="113"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterMedian</name>
@@ -15709,6 +15942,26 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterMedian.ui" line="102"/>
         <source>...</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="35"/>
+        <source>Smooth the elevation of the track points with a median filter.</source>
+        <translation>Die Höhe der Trackpunkte mit einem Median-Filter glätten.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="50"/>
+        <source>Size</source>
+        <translation>Größe</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="93"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterMedian.ui" line="96"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
@@ -15743,6 +15996,26 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="35"/>
+        <source>Move the track in time so that it starts at the given time.</source>
+        <translation>Den Track zeitlich so verschieben, dass er zur angegebenen Zeit beginnt.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="50"/>
+        <source>Start</source>
+        <translation>Beginn</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="98"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterNewDate.ui" line="101"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterObscureDate</name>
@@ -15776,6 +16049,26 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="35"/>
+        <source>Increase the timestamp by a fixed value with each track point. 0 sec. will remove timestamps.</source>
+        <translation>Den Zeitstempel mit jedem Trackpunkt um einen festen Wert erhöhen. 0 Sek. entfernt die Zeitstempel.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="50"/>
+        <source>Increment</source>
+        <translation>Schrittweite</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="84"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterObscureDate.ui" line="87"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterOffsetElevation</name>
@@ -15804,6 +16097,26 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="35"/>
+        <source>Add an offset to the elevation of all track points.</source>
+        <translation>Einen Versatz zur Höhe aller Trackpunkte addieren.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="50"/>
+        <source>Offset</source>
+        <translation>Versatz</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="90"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterOffsetElevation.ui" line="93"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterReplaceElevation</name>
@@ -15827,6 +16140,26 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="35"/>
+        <source>Replace elevation of track points with the values from loaded DEM files in a view.</source>
+        <translation>Die Höhe der Trackpunkte durch Werte aus den geladenen DEM-Dateien einer Ansicht ersetzen.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="50"/>
+        <source>View</source>
+        <translation>Ansicht</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="87"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReplaceElevation.ui" line="90"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterReset</name>
@@ -15849,6 +16182,16 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterReset.ui" line="54"/>
         <source>...</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReset.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterReset.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
@@ -15892,6 +16235,21 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterSpeed.ui" line="117"/>
         <source>...</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSpeed.ui" line="35"/>
+        <source>Recalculate the timestamps of the track points from the speed of an activity.</source>
+        <translation>Die Zeitstempel der Trackpunkte aus der Geschwindigkeit einer Aktivität neu berechnen.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSpeed.ui" line="50"/>
+        <source>Activity</source>
+        <translation>Aktivität</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSpeed.ui" line="130"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
@@ -16015,6 +16373,16 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSplitSegment.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSplitSegment.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterSplitTrack</name>
@@ -16043,6 +16411,11 @@ nach der Höhe.</translation>
         <source>Split track into multiple shorter tracks</source>
         <translation>Zerlege den Track in mehrere kürzere Tracks</translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSplitTrack.ui" line="113"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterSubPt2Pt</name>
@@ -16066,6 +16439,21 @@ nach der Höhe.</translation>
         <source>...</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSubPt2Pt.ui" line="35"/>
+        <source>Convert subpoints obtained from routing to ordinary track points</source>
+        <translation>Zwischenpunkte vom autom. Routing werden in echte Trackpunkte umgewandelt</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSubPt2Pt.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterSubPt2Pt.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
 </context>
 <context>
     <name>IFilterTerrainSlope</name>
@@ -16088,6 +16476,16 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterTerrainSlope.ui" line="67"/>
         <source>...</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterTerrainSlope.ui" line="60"/>
+        <source>Apply filter now.</source>
+        <translation>Den Filter jetzt anwenden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterTerrainSlope.ui" line="63"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
@@ -16126,6 +16524,16 @@ nach der Höhe.</translation>
         <location filename="../gis/trk/filter/IFilterZeroSpeedDriftCleaner.ui" line="152"/>
         <source>Hide zero speed drift knots</source>
         <translation>Pausenknödel ausblenden</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterZeroSpeedDriftCleaner.ui" line="35"/>
+        <source>Hide knots of track points recorded during a break.</source>
+        <translation>Knäuel von Trackpunkten ausblenden, die während einer Pause aufgezeichnet wurden.</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/filter/IFilterZeroSpeedDriftCleaner.ui" line="136"/>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
     </message>
 </context>
 <context>
