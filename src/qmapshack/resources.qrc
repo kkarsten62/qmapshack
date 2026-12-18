@@ -1654,6 +1654,7 @@
         <file alias="icons/SaveGISAsGpx11.svgt">../icons/SaveGISAsGpx11.svg</file>
         <file alias="icons/SaveView.svgt">../icons/SaveView.svg</file>
         <file alias="icons/Scale.svgt">../icons/Scale.svg</file>
+        <file alias="icons/Scenario.svgt">../icons/Scenario.svg</file>
         <file alias="icons/Screenshot.svgt">../icons/Screenshot.svg</file>
         <file alias="icons/SearchDatabase.svgt">../icons/SearchDatabase.svg</file>
         <file alias="icons/SearchGeonames.svgt">../icons/SearchGeonames.svg</file>
@@ -1751,6 +1752,7 @@
         <file alias="icons/WptProj.svgt">../icons/WptProj.svg</file>
         <file alias="icons/WptProx.svgt">../icons/WptProx.svg</file>
         <file alias="icons/Zoom.svgt">../icons/Zoom.svg</file>
+        <file alias="icons/Zoom.svg">../icons/Zoom.svg</file>
         <file alias="icons/waypoint_final.svgt">../icons/waypoint_final.svg</file>
         <file alias="icons/waypoint_parking.svgt">../icons/waypoint_parking.svg</file>
         <file alias="icons/waypoint_physical.svgt">../icons/waypoint_physical.svg</file>
@@ -1776,6 +1778,7 @@
         <file>pics/splash.png</file>
         <file>pics/timezones.png</file>
         <file>pics/DockWidgets.png</file>
+        <file>scenarios/standard.json</file>
         <file>templates/Hiking_Tour_Summary.ui</file>
         <file>templates/Hiking_Tour_Summary_(Advanced).ui</file>
         <file>templates/Cycling_Tour_Summary.ui</file>

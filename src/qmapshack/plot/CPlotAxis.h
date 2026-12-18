@@ -1,5 +1,5 @@
 /**********************************************************************************************
-    Copyright (C) 2014 Oliver Eichler <oliver.eichler@gmx.de>
+    Copyright (C) 2026 Oliver Eichler <oliver.eichler@gmx.de>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -19,127 +19,77 @@
 #ifndef CPLOTAXIS_H
 #define CPLOTAXIS_H
 
-#include <QObject>
+#include <QList>
+#include <QString>
+#include <QTimeZone>
 
-#include "units/IUnit.h"
+/**
+   @brief Range, tic marks and tic labels of one plot axis
 
-class QFontMetrics;
-
-class CPlotAxis : public QObject {
-  Q_OBJECT
+   A value class without widgets or units: the caller hands over the range in the stored unit, the factor to
+   the shown unit and, for a time axis, the time zone of the labels.
+ */
+class CPlotAxis {
  public:
-  CPlotAxis(QObject* parent) : QObject(parent) {}
+  enum class Kind {
+    eLinear, /**< any value */
+    eTime    /**< seconds since the epoch */
+  };
 
-  virtual ~CPlotAxis() {}
-
-  /// tic mark information structure
   struct tic_t {
-    tic_t() {}
-    qreal val = 0;
-    QString lbl = "";
+    qreal val = 0; /**< position, stored unit */
+    QString label; /**< shown value */
   };
 
-  /// tic type
-  enum tictype_e {
-    eNoTic,     /**< no tics are produced*/
-    eTicMinMax, /**< only min max tics are produced*/
-    eTicNorm,   /**< tics by interval*/
-    eTicFull    /**< minmax && norm*/
-  };
+  static constexpr qint32 kMaxTics = 10;
 
-  /// zoom in/out with a given point as static
-  virtual void zoom(bool in, int point);
-  /// set the desired minimum and maximum value equal to limit values
-  virtual void resetZoom();
-  /// add delta_pt to min and max values
-  virtual void move(int delta);
-  /// set the desired minimum and maximum value
-  virtual void setMinMax(qreal givenMin, qreal givenMax);
-  /// set the limit minimum and maximum value
-  virtual void setLimits(qreal min, qreal max);
-  /// set the scale factor for a given size in points
-  virtual void setScale(const unsigned int pts);
-  /// calculate format for the given value
-  virtual const QString fmtsgl(qreal val);
-  /// calculate format for the given value
-  virtual const QString fmtdbl(qreal val);
-  /// get the maximum width of a scale with provided fontmetrics
-  virtual int getScaleWidth(const QFontMetrics& fm);
-  /// get a new ticmark object
-  virtual const tic_t* ticmark(const tic_t* t = nullptr);
-  /// get the total limits and the used ones
-  virtual void getLimits(qreal& limMin, qreal& limMax, qreal& useMin, qreal& useMax);
+  CPlotAxis() = default;
+  /**
+     @brief An axis over [lower, upper]; an empty or nearly empty range is widened around its value
 
-  inline int val2pt(qreal val) const {
-    if (scale == 0 || scale == INFINITY || val == NOFLOAT) {
-      return 0;
-    }
-    return qRound((val - usedMin) * scale);
-  }
+     @param axisKind linear or time
+     @param lower    lower end, stored unit
+     @param upper    upper end, stored unit
+     @param factor   stored to shown unit, e.g. 0.001 for m to km; linear only
+     @param tz       time zone of the labels; time only
+   */
+  CPlotAxis(Kind axisKind, qreal lower, qreal upper, qreal factor = 1.0, const QTimeZone& tz = QTimeZone::UTC);
 
-  inline qreal pt2val(int pt) const {
-    if (scale == 0) {
-      return 0;
-    }
-    return qreal(pt) / scale + usedMin;
-  }
-
-  void setAutoscale(bool on) { autoscale = on; }
-
-  void setTicScale(qreal scale) { ticScale = scale; }
-
-  inline tictype_e getTicType() const { return ticType; }
-
-  inline tictype_e setTicType(tictype_e t) {
-    tictype_e old = ticType;
-    ticType = t;
-    return old;
-  }
-
-  qreal min() const { return usedMin; }
-  qreal max() const { return usedMax; }
-
-  bool isValid() const { return valid; }
-
- protected:
-  virtual void calc();
-
-  /// true if axis has been initialized
-  bool initialized = false;
-  /// true if autoscaling
-  bool autoscale = false;
-
-  bool valid = false;
-
-  /// scalefactor
-  qreal scale = 1.0;
-
-  qreal usedMin = 0.0;  ///< the actual applied min value
-  qreal usedMax = 0.0;  ///< the actual applied max value
-  qreal limitMin = 0.0;
-  qreal limitMax = 0.0;
-
-  qreal ticStart = 0.0;  ///< start value of the ticmarks
-  qreal interval = 0.0;  ///< the interval of the ticmarks
+  qreal min() const { return rangeMin; }
+  qreal max() const { return rangeMax; }
 
   /**
-      a value > 0 will override the dynamic value in getScaleWidth();
+     @return false for a default axis, a reversed range, a value that is not finite, a factor of 0 or less, an invalid
+     time zone or a time outside the years 1 to 9999
    */
-  qint32 scaleWidth = 0;
+  bool isValid() const { return valid; }
 
-  /// the ticmark generation type
-  tictype_e ticType = eTicNorm;
-  /// local copy of the last ticmark object
-  tic_t tic;
-  /// this is the scale used to convert meters into the scale's unit (km, ft, ml, nm)
-  qreal ticScale = 1.0;
+  /** @return nominal distance of two tics, stored unit; 0 if not valid */
+  qreal interval() const { return ticInterval; }
 
-  /// points of dimension
-  quint32 points = 0;
+  /** @return tics inside [min, max] at whole multiples of the interval, at most kMaxTics + 1 */
+  QList<tic_t> tics() const;
+
+  /** @return any value as text in the precision of the tics */
+  QString label(qreal val) const;
+
+  /** @return a linear value as text, one digit finer than the tics; whole numbers for tics of 10 and more */
+  QString fineLabel(qreal val) const;
 
  private:
-  bool firstTic = false;  ///< used by ticmark()
-  bool lastTic = false;   ///< used by ticmark()
+  QString toText(qreal val, qint32 digits) const;
+  void calcLinear();
+  void calcTime();
+
+  Kind kind = Kind::eLinear;
+  qreal rangeMin = 0;
+  qreal rangeMax = 0;
+  qreal scale = 1.0;
+  QTimeZone timeZone = QTimeZone::UTC;
+
+  bool valid = false;
+  qreal ticInterval = 0;
+  qint32 decimals = 0; /**< linear: digits after the decimal point */
 };
 
 #endif  // CPLOTAXIS_H

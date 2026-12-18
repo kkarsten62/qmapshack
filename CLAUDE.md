@@ -54,12 +54,16 @@ src/
   linking and `#if defined(Q_OS_WIN32)`.
 - **Read `README_CODING.md` before writing code.**
 - **Before a PR: Clang-Tidy and Clazy**: `ninja -C build -t compdb > <scratch>/compile_commands.json`, then
-  `$B/clang-tidy -p <scratch> <files>` and `$B/clazy-standalone -p <scratch>/compile_commands.json <files>`, with
-  `B=/opt/Qt/Tools/QtCreator/libexec/qtcreator/clang/bin` (not in `/usr/bin`). No `.clang-tidy`: default checks.
-  `#pragma pack` from `CGarminImg.h` is known.
+  `clang-tidy -p <scratch> <files>` and `clazy-standalone -p <scratch>/compile_commands.json <files>`. No
+  `.clang-tidy`: default checks. `#pragma pack` from `CGarminImg.h` is known.
+- **Dead code goes in the change that makes it dead**, never left for a later ticket.
 - **Never commit or push** without being asked for that specific change.
 - **Folding fixes into a branch**: one `--fixup` per group of whole files, into the last commit touching them (files using each
   other's new API together); `rebase -i --autosquash --exec '<build>'`; `git diff <before> HEAD` must be empty.
+- **Translations have their own commit**: `.ts` entries never go into the commit with the code.
+- **No commits for bookkeeping**: Clang-Tidy/Clazy fixes go into the commit they belong to; the plan is
+  updated once per ticket, in its last commit before the PR, never after it. No notes commit after a merge: pending notes
+  ride along with the next ticket's last commit.
 - **New `tr()` strings**: `lupdate src/qmapshack src/common -ts <scratch copy>`, insert only the new contexts into the tracked
   `.ts` (a full run rewrites thousands of location lines). Review entries lupdate pre-fills from other contexts. Rewrite
   `<location>` paths to `../<path below src/qmapshack>`. German keeps `type="unfinished"` until the user checks it; Spanish
@@ -123,6 +127,8 @@ libc++, ASan).
   `--locale`.
 - **Run tests with `/usr/bin/ctest`**: `/usr/local/bin/ctest` is a broken pip shim.
 - **Stack smashing at startup after a checkout:** stale objects; `ninja -C build -t clean qmapshack`.
+- **Heap corruption after a header change:** `ninja -C build -t deps | grep '#deps 0,'` lists objects without recorded
+  headers, which are never rebuilt for one; delete them and build.
 - **`qms_options`** is the INTERFACE target carrying the project's warning set. First-party targets
   link it `PRIVATE`; bundled 3rdparty must not. Add flags through `qms_add_flag_if_supported()`.
 - **`target_link_libraries` is keyword form everywhere.** Plain and keyword signatures cannot be
@@ -171,6 +177,11 @@ libc++, ASan).
   full `<prefix><locale>.qm`.
 
 ---
+
+## Stored data — compatibility
+
+New versions must read data written by old versions (`.qms`, databases, settings). Old versions need not read new
+data, but do not break that on purpose when it can be avoided.
 
 ## Code style
 
@@ -240,8 +251,13 @@ smallest the main window can be. Each of these reads a *preferred* width as a *r
   `Preferred` for a splitter child that may shrink.
 - **A `QTreeWidget` row is as high as the item's size hint, which does not follow the width.** A
   wrapped label in an item widget is clipped as the tree narrows; recompute the item size hints from
-  `heightForWidth()` on resize, as `CDetailsTrk::updateFilterRowHeights()` does.
+  `heightForWidth()` on resize.
 - **A combo box beside a field frame adds both widths**; stack it above instead.
+- **A window's size comes from its layout and size policies in the `.ui`**, never from `resize()` in code or an event
+  handler. A window that fits its contents gets `sizeConstraint` `SetFixedSize`; with the default constraint it can open
+  shorter than its contents.
+- **`QComboBox` is `Fixed` vertically by default** (`QToolButton` both ways): beside buttons set to `Preferred` it
+  stays lower unless it gets `Preferred` too.
 
 ---
 

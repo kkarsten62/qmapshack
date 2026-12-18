@@ -42,6 +42,7 @@
 #include "gis/trk/CActivityTrk.h"
 #include "gis/trk/CDetailsTrk.h"
 #include "gis/trk/CKnownExtension.h"
+#include "gis/trk/CTrkScenarioStore.h"
 #include "gis/trk/surface/CSurfaceDbManager.h"
 #include "gis/wpt/CGisItemWpt.h"
 #include "help/CHelp.h"
@@ -58,6 +59,7 @@
 #include "map/CMapItem.h"
 #include "map/CMapList.h"
 #include "misc.h"
+#include "plot/CPlotController.h"
 #include "poi/CPoiDraw.h"
 #include "poi/CPoiFilePOI.h"
 #include "poi/CPoiList.h"
@@ -96,7 +98,9 @@ const QString CMainWindow::routinoPath = "Routino";
 const QString CMainWindow::brouterPath = "BRouter";
 const QString CMainWindow::databasePath = "Databases";
 const QString CMainWindow::gpxPath = "GPX";
-const QSet<QString> CMainWindow::paths = {mapsPath, poisPath, demPath, routinoPath, brouterPath, databasePath, gpxPath};
+const QString CMainWindow::scenariosPath = CTrkScenarioStore::kFolder;
+const QSet<QString> CMainWindow::paths = {mapsPath,    poisPath,     demPath, routinoPath,
+                                          brouterPath, databasePath, gpxPath, scenariosPath};
 
 QMutex CMainWindow::mutex;
 
@@ -568,9 +572,9 @@ CMainWindow::~CMainWindow() {
   }
 
   /*
-      Delete all widgets in the tab widget other than views. The IPlot objects
-      in a track detail dialog send update events to the view on destruction.
-      So it is important that these are destroyed first.
+      Delete all widgets in the tab widget other than views. The plot controllers
+      in a track detail dialog give back a range they own on destruction,
+      which updates the views. So it is important that these are destroyed first.
    */
   qDeleteAll(allOtherTabs);
   /*
@@ -700,6 +704,8 @@ void CMainWindow::setupHomePath() {
   cfg.setValue("Database/lastDatabasePath", homeDir.absoluteFilePath(databasePath));
   cfg.setValue("Paths/lastGisPath", homeDir.absoluteFilePath(gpxPath));
   cfg.setValue("Paths/homePath", homeDir.absolutePath());
+  // the folder of the main path, like for all the others
+  CTrkScenarioStore::self().setFolder({});
 }
 
 CCanvas* CMainWindow::createCanvas(const QString& key) {
@@ -813,7 +819,7 @@ void CMainWindow::addWidgetToTab(QWidget* w) {
 
   CDetailsTrk* detailsTrk = dynamic_cast<CDetailsTrk*>(w);
   if (detailsTrk != nullptr) {
-    connect(this, &CMainWindow::sigCanvasChange, detailsTrk, &CDetailsTrk::updateData);
+    connect(this, &CMainWindow::sigCanvasChange, detailsTrk, &CDetailsTrk::updateData, Qt::UniqueConnection);
   }
 }
 
@@ -1028,7 +1034,20 @@ void CMainWindow::testForNoView() {
   }
 }
 
+/** @return false if the tab has to stay, or is gone already */
+static bool askCloseTab(QWidget* widget) {
+  CDetailsTrk* details = dynamic_cast<CDetailsTrk*>(widget);
+  return (nullptr == details) || details->askUnsavedScenario();
+}
+
 void CMainWindow::slotTabCloseRequest(int i) {
+  QWidget* widget = tabWidget->widget(i);
+  if (!askCloseTab(widget)) {
+    return;
+  }
+  // other tabs can be gone meanwhile
+  i = tabWidget->indexOf(widget);
+
   QMutexLocker lock(&CMapItem::mutexActiveMaps);
   if (dynamic_cast<CCanvas*>(tabWidget->widget(i)) == nullptr) {
     // the project details wait for a thread that needs the mutex
@@ -1214,6 +1233,11 @@ void CMainWindow::slotSetupMapFont() {
   QFont f = QFontDialog::getFont(&ok, mapFont, this);
   if (ok) {
     mapFont = f;
+    // a plot outside the track details, e.g. the map's profile, takes the font with its data
+    const QList<CPlotController*>& controllers = findChildren<CPlotController*>();
+    for (CPlotController* controller : controllers) {
+      controller->updateData();
+    }
     slotUpdateTabWidgets();
   }
 }
@@ -1505,7 +1529,7 @@ void CMainWindow::slotCloseTab() {
   CCanvas* canvas = dynamic_cast<CCanvas*>(tabWidget->currentWidget());
   if (canvas == nullptr) {
     QWidget* widget = tabWidget->currentWidget();
-    if (widget != nullptr) {
+    if (widget != nullptr && askCloseTab(widget)) {
       widget->deleteLater();
     }
   }

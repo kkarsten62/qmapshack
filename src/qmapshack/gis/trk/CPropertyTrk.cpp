@@ -18,11 +18,8 @@
 
 #include "gis/trk/CPropertyTrk.h"
 
-#include <QtWidgets>
-
 #include "gis/trk/CGisItemTrk.h"
 #include "gis/trk/CKnownExtension.h"
-#include "plot/CPlot.h"
 #include "units/IUnit.h"
 
 CPropertyTrk::CPropertyTrk(CGisItemTrk& trk) : trk(trk) { setupData(); }
@@ -30,41 +27,16 @@ CPropertyTrk::CPropertyTrk(CGisItemTrk& trk) : trk(trk) { setupData(); }
 void CPropertyTrk::setupData() {
   properties.clear();
 
-  property_t propNull{QString(), QString(), QString(), QIcon(), property_t::eAxisDistance,
-                      nullptr,   QString(), QString(), 1.0,     nullptr};
-  properties << propNull;
+  properties << property_t{};
 
   const QStringList& keys = trk.getExistingDataSources();
   for (const QString& key : keys) {
     const CKnownExtension& ext = CKnownExtension::get(key);
     QString nameShortText = (ext.known ? ext.nameShortText : key);
-    QString nameLongText = (ext.known ? ext.nameLongText : key);
 
-    property_t property{key,
-                        nameShortText,
-                        nameLongText,
-                        QIcon(ext.icon),
-                        property_t::eAxisDistance,
-                        [](const CTrackData::trkpt_t& p) { return p.distance; },
-                        ext.unit,
-                        ext.known ? QString("%1 [%2]").arg(nameShortText, ext.unit) : nameShortText,
-                        ext.factor,
-                        ext.valueFunc};
+    property_t property{key, nameShortText, ext.unit, ext.factor, ext.valueFunc};
 
-    // lame hack for properties off the usual scheme
-    if ((key == CKnownExtension::internalProgress) || (key == CKnownExtension::internalSpeedTime)) {
-      property.min = 0;
-      property.axisType = property_t::eAxisTime;
-      property.getX = [](const CTrackData::trkpt_t& p) {
-        return p.time.isValid() ? p.time.toSecsSinceEpoch() : NOFLOAT;
-      };
-    }
-
-    if (key == CKnownExtension::internalSpeedDist) {
-      property.min = 0;
-    }
-
-    if (key == CKnownExtension::internalSpeedTime) {
+    if ((key == CKnownExtension::internalProgress) || (key == CKnownExtension::internalSpeedDist)) {
       property.min = 0;
     }
 
@@ -73,7 +45,6 @@ void CPropertyTrk::setupData() {
       QString unit;
       IUnit::self().slope2unit(0, val, unit);
       property.unit = unit;
-      property.yLabel = QString("%1 [%2]").arg(nameShortText, unit);
       property.getY = [](const CTrackData::trkpt_t& p) {
         qreal val;
         QString unit;
@@ -94,30 +65,4 @@ const CPropertyTrk::property_t& CPropertyTrk::propBySource(const QString& source
   }
 
   return properties[0];
-}
-
-void CPropertyTrk::fillComboBox(QComboBox* box) const {
-  box->clear();
-
-  for (const property_t& p : properties) {
-    if (p.key == CKnownExtension::internalEle) {
-      // skip it as there is a dedicated profile plot
-      continue;
-    }
-    if (CKnownExtension::get(p.key).isCategorical()) {
-      // a category's number is no measurement to plot
-      continue;
-    }
-    box->addItem(p.icon, p.nameLongText, p.key);
-  }
-}
-
-void CPropertyTrk::setupPlot(CPlot* plot, const QString& source) const {
-  const property_t& p = propBySource(source);
-  if (p.nameLongText.isEmpty()) {
-    plot->clear();
-    return;
-  }
-
-  plot->setup(p);
 }

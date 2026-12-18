@@ -29,7 +29,8 @@
 #include "helpers/CThread.h"
 #include "helpers/CValue.h"
 
-#define VER_TRK quint8(9)
+// version 10: development versions only, without a scenario id
+#define VER_TRK quint8(11)
 #define VER_WPT quint8(4)
 #define VER_RTE quint8(4)
 #define VER_AREA quint8(2)
@@ -513,6 +514,7 @@ QDataStream& CGisItemTrk::operator>>(QDataStream& stream) const {
 
   graphLimits.write(out);
   colorLimits.write(out);
+  out << scenarioId;
 
   stream.writeRawData(MAGIC_TRK, MAGIC_SIZE);
   stream << VER_TRK;
@@ -602,11 +604,19 @@ QDataStream& CGisItemTrk::operator<<(QDataStream& stream) {
   } else {
     graphLimits.dropUnusedRanges();
   }
+  // older versions have limits for the speed over time, too
+  graphLimits.merge(CKnownExtension::internalSpeedTime, CKnownExtension::internalSpeedDist);
+  // the default of older versions
+  graphLimits.dropAutoMode();
   if (version > 8) {
     // replaces the record for older versions
     colorLimits.read(in);
   } else {
     colorLimits.dropUnusedRanges();
+  }
+  scenarioId.clear();
+  if (version > 10) {
+    in >> scenarioId;
   }
 
   /* [Issue #408] Export of a database is broken

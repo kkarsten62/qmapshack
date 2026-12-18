@@ -1,5 +1,5 @@
 /**********************************************************************************************
-    Copyright (C) 2014 Oliver Eichler <oliver.eichler@gmx.de>
+    Copyright (C) 2026 Oliver Eichler <oliver.eichler@gmx.de>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -18,245 +18,180 @@
 
 #include "plot/CPlotAxis.h"
 
-#include <QtWidgets>
+#include <QDateTime>
+#include <QLocale>
+#include <algorithm>
+#include <cmath>
 
-inline qreal qLog10(qreal x) { return qLn(x) / qLn(10); }
+namespace {
+constexpr qint64 kDay = 86400;
+// Steps below one day divide a day, so tics on multiples of the step meet local midnight.
+constexpr qint64 kTimeSteps[] = {1,   2,    5,    10,   15,    30,    60,    120,  300,      600,
+                                 900, 1800, 3600, 7200, 10800, 21600, 43200, kDay, 2 * kDay, 7 * kDay};
+constexpr qreal kEps = 1e-9;
+constexpr qreal kMinRelativeRange = 1e-12;
+// 0001-01-01 and 9999-12-31 23:59:59 UTC
+constexpr qreal kMinTime = -62135596800;
+constexpr qreal kMaxTime = 253402300799;
 
-void CPlotAxis::setLimits(qreal min, qreal max) {
-  limitMin = min;
-  limitMax = max;
-}
-
-void CPlotAxis::setMinMax(qreal givenMin, qreal givenMax) {
-  if (givenMin == givenMax) {
-    if (0.0 != givenMin) {
-      givenMin -= givenMin / 10.0;
-      givenMax += givenMax / 10.0;
-    } else {
-      givenMin -= 0.1;
-      givenMax += 0.1;
-    }
-  }
-
-  if (givenMin > givenMax) {
-    qSwap(givenMin, givenMax);
-  }
-
-  usedMin = givenMin;
-  usedMax = givenMax;
-
-  calc();
-
-  initialized = true;
-}
-
-void CPlotAxis::calc() {
-  qreal tmpAbs = qFabs(usedMax - usedMin) * ticScale;
-  qreal tmp = qLog10(tmpAbs / 10.0);
-
-  qreal exponent = (int)tmp;
-  qreal residue = tmp - exponent;
-
-  qreal resSteps[] = {qLog10(0.1), qLog10(0.2), qLog10(0.5), qLog10(1.0), qLog10(2.0), qLog10(5.0), qLog10(10.0)};
-  for (const qreal& step : resSteps) {
-    if (residue <= step) {
-      residue = step;
-      break;
-    }
-  }
-
-  interval = exponent + residue;
-  interval = qPow(10, interval) / ticScale;
-
-  if (autoscale) {
-    usedMin = qFloor(usedMin / interval) * interval;
-    usedMax = qCeil(usedMax / interval) * interval;
-  }
-
-  int t1 = (int)(usedMin / interval + 0.5);
-  ticStart = interval * t1;
-  if (ticStart < usedMin) {
-    ticStart += interval;
-  }
-
-  valid = true;
-}
-
-const QString CPlotAxis::fmtsgl(qreal val) {
-  QString f;
-  int exponent = (0. == val) ? 0 : (int)qLog10(qFabs(val));
-
-  // val *= ticScale;
-  if (abs(exponent) > 5) {
-    f = "%1.2e";
-  } else if (exponent >= 0) {
-    f = "%" + QString("%1").arg(exponent + 1) + ((0 == exponent) ? ".1f" : ".0f");
-  } else {
-    f = "%1." + QString("%1").arg(-exponent + 1) + "f";
-  }
-
-  return f;
-}
+/** @return the local wall clock of a UTC time as seconds since the epoch */
+qint64 toWall(qint64 utc, const QTimeZone& tz) { return utc + QDateTime::fromSecsSinceEpoch(utc, tz).offsetFromUtc(); }
 
 /**
-   Generates a asprintf style format string for a given value.
-   <pre>
-   0.001   -> "%1.4f"
-   0.01    -> "%1.3f"
-   0.1     -> "%1.2f"
-   1       -> "%1.1f"
-   10      -> "%2.1f"
-   >10000 scientific notation "%1.3e"
-   </pre>
-
-   @param val value to calculate the string on
-
-   @return a zero terminated format string
-
+   @return the UTC times of a local wall clock in ascending order: two in the hour repeated when DST ends, none in the
+   hour skipped when it starts
  */
-const QString CPlotAxis::fmtdbl(qreal val) {
-  int exponent = 0;
+QList<qint64> fromWall(qint64 wall, const QTimeZone& tz) {
+  QList<qint64> list;
+  // the UTC offsets a day before and a day after cover both sides of a DST change
+  for (const qint64 near : {wall - kDay, wall + kDay}) {
+    const qint64 utc = wall - (toWall(near, tz) - near);
+    if (toWall(utc, tz) == wall && !list.contains(utc)) {
+      list << utc;
+    }
+  }
+  std::sort(list.begin(), list.end());
+  return list;
+}
+}  // namespace
 
-  qreal residue = 0;
-  val *= ticScale;
-
-  if (val != 0) {
-    qreal tmp = qLog10(qFabs(val));
-    exponent = (int)tmp;
-    residue = tmp - exponent;
+CPlotAxis::CPlotAxis(Kind axisKind, qreal lower, qreal upper, qreal factor, const QTimeZone& tz)
+    : kind(axisKind), rangeMin(lower), rangeMax(upper), scale(factor), timeZone(tz) {
+  if (!std::isfinite(lower) || !std::isfinite(upper) || !std::isfinite(factor) || factor <= 0 || lower > upper) {
+    return;
+  }
+  if (kind == Kind::eTime && (!tz.isValid() || lower < kMinTime || upper > kMaxTime)) {
+    return;
   }
 
-  QString f;
-  if (abs(exponent) > 5) {
-    f = "%1.3e";
-  } else if (exponent >= 0) {
-    f = "%" + QString("%1").arg(exponent + 1) + (((0. == exponent) && (0 > residue)) ? ".2f" : ".1f");
+  // a linear range too narrow for distinct tics in a double counts as empty
+  const qreal size = qMax(qAbs(lower), qAbs(upper));
+  if (lower == upper || (kind == Kind::eLinear && upper - lower <= size * kMinRelativeRange)) {
+    const qreal mid = (lower + upper) / 2;
+    const qreal delta = kind == Kind::eTime ? 1.0 : (mid == 0 ? 0.1 : qAbs(mid) / 10.0);
+    rangeMin = mid - delta;
+    rangeMax = mid + delta;
+  }
+
+  if (kind == Kind::eTime) {
+    calcTime();
   } else {
-    f = "%1." + QString("%1").arg(-exponent + 2) + "f";
+    calcLinear();
   }
-  return f;
 }
 
-int CPlotAxis::getScaleWidth(const QFontMetrics& fm) {
+QList<CPlotAxis::tic_t> CPlotAxis::tics() const {
+  QList<tic_t> list;
   if (!valid) {
-    return 0;
+    return list;
   }
 
-  if (scaleWidth > 0) {
-    return scaleWidth * fm.horizontalAdvance("X");
+  if (kind == Kind::eLinear) {
+    const qint64 first = qint64(std::ceil(rangeMin / ticInterval - kEps));
+    const qint64 last = qint64(std::floor(rangeMax / ticInterval + kEps));
+    for (qint64 i = first; i <= last; i++) {
+      // i * interval may miss an end of the range by rounding
+      const qreal val = qBound(rangeMin, i * ticInterval, rangeMax);
+      list << tic_t{val, label(val)};
+    }
+    return list;
   }
 
-  int width = 6 * fm.horizontalAdvance("X");
-  QString format_single_prec = ((interval * ticScale) < 1) ? fmtdbl(interval) : fmtsgl(interval);
-
-  const tic_t* t = ticmark();
-  while (nullptr != t) {
-    int tmp = fm.horizontalAdvance(QString::asprintf(format_single_prec.toLatin1().data(), t->val * ticScale));
-    width = qMax(width, tmp);
-
-    t = ticmark(t);
+  const qint64 step = qint64(ticInterval);
+  const qint64 utcMin = qint64(std::ceil(rangeMin));
+  const qint64 utcMax = qint64(std::floor(rangeMax));
+  qint64 wall = toWall(utcMin, timeZone);
+  if (step >= kDay) {
+    // day steps count from Monday 1970-01-05
+    const qint64 day = qint64(std::ceil(qreal(wall - 4 * kDay) / step)) * step + 4 * kDay;
+    wall = day;
+  } else {
+    wall = qint64(std::ceil(qreal(wall) / step)) * step;
   }
-  return width;
-}
 
-void CPlotAxis::getLimits(qreal& limMin, qreal& limMax, qreal& useMin, qreal& useMax) {
-  limMin = limitMin;
-  limMax = limitMax;
-  useMin = usedMin;
-  useMax = usedMax;
-}
-
-const CPlotAxis::tic_t* CPlotAxis::ticmark(const tic_t* t) {
-  QString format_single_prec = ((interval * ticScale) < 1) ? fmtdbl(interval) : fmtsgl(interval);
-
-  switch (ticType) {
-    case eNoTic:
-      return nullptr;
+  for (;; wall += step) {
+    const QList<qint64> utcs = fromWall(wall, timeZone);
+    if (!utcs.isEmpty() && utcs.first() > utcMax) {
       break;
-
-    case eTicMinMax:
-      if (nullptr == t) {
-        tic.val = usedMin;
-        firstTic = true;
-      } else if (firstTic) {
-        tic.val = usedMax;
-        firstTic = false;
-      } else {
-        return nullptr;
+    }
+    for (const qint64 utc : utcs) {
+      if (utc >= utcMin && utc <= utcMax) {
+        list << tic_t{qreal(utc), label(utc)};
       }
-      break;
-
-    case eTicNorm:
-      if (0. == interval) {
-        // qWarning() << "CPlotAxis::ticmark() mode 'norm': interval == 0";
-        return nullptr;
-      }
-      if (nullptr == t) {
-        tic.val = ticStart;
-      } else {
-        tic.val += interval;
-        if (tic.val > usedMax) {
-          return nullptr;
-        }
-      }
-      break;
-
-    case eTicFull:
-      if (nullptr == t) {
-        tic.val = usedMin;
-        firstTic = true;
-      } else if (firstTic) {
-        tic.val = ticStart;
-        firstTic = false;
-      } else if (lastTic) {
-        lastTic = false;
-        return nullptr;
-      } else {
-        tic.val += interval;
-        if (tic.val > usedMax) {
-          tic.val = usedMax;
-          lastTic = true;
-        }
-      }
-      break;
+    }
   }
-
-  tic.lbl = QString::asprintf(format_single_prec.toLatin1(), tic.val * ticScale);
-
-  return &tic;
+  // the repeated hour adds its tics out of order
+  std::sort(list.begin(), list.end(), [](const tic_t& a, const tic_t& b) { return a.val < b.val; });
+  return list;
 }
 
-void CPlotAxis::setScale(const unsigned int pts) {
-  // if ( !initialized )
-  // qWarning( "you try to set the scale before defining the min & max value. not very sensible." );
-  points = pts;
-  scale = pts / (usedMax - usedMin);
+QString CPlotAxis::label(qreal val) const {
+  if (!valid || !std::isfinite(val)) {
+    return QString();
+  }
+
+  if (kind == Kind::eLinear) {
+    return toText(val, decimals);
+  }
+
+  const QDateTime& dt = QDateTime::fromSecsSinceEpoch(qint64(std::round(val)), timeZone);
+  const bool atMidnight = dt.time() == QTime(0, 0);
+  if (ticInterval >= kDay || (atMidnight && rangeMax - rangeMin > kDay)) {
+    return QLocale().toString(dt.date(), QLocale::ShortFormat);
+  }
+  return dt.toString(ticInterval < 60 ? "hh:mm:ss" : "hh:mm");
 }
 
-void CPlotAxis::resetZoom() { setMinMax(limitMin, limitMax); }
-
-void CPlotAxis::zoom(bool in, int point) {
-  qreal factor = in ? (1 / 1.1) : 1.1;
-
-  qreal p = pt2val(point);
-  qreal min = (p - usedMin) * (1 - factor) + usedMin;
-  qreal d = min - usedMin * factor;
-  qreal max = usedMax * factor + d;
-
-  if (qRound(max - min) <= qRound(limitMax - limitMin)) {
-    setMinMax(min, max);
-    move(0);
+QString CPlotAxis::fineLabel(qreal val) const {
+  if (!valid || !std::isfinite(val) || kind != Kind::eLinear) {
+    return QString();
   }
+  const bool isFine = ticInterval * scale < 10 * (1 - kEps);
+  return toText(val, isFine ? decimals + 1 : 0);
 }
 
-void CPlotAxis::move(int delta_pt) {
-  qreal delta_val = pt2val(delta_pt) - pt2val(0);
-  bool f = !(usedMax - usedMin < limitMax - limitMin);
-  if (f ^ (usedMin + delta_val < limitMin)) {
-    delta_val = (limitMin - usedMin);
+QString CPlotAxis::toText(qreal val, qint32 digits) const {
+  qreal shown = val * scale;
+  // a tic at 0 reached by rounding must not show as "-0.0"
+  if (qAbs(shown) < ticInterval * scale * kEps) {
+    shown = 0;
   }
-  if (f ^ (usedMax + delta_val > limitMax)) {
-    delta_val = (limitMax - usedMax);
+  QLocale plain;
+  plain.setNumberOptions(QLocale::OmitGroupSeparator);
+  return plain.toString(shown, 'f', digits);
+}
+
+void CPlotAxis::calcLinear() {
+  const qreal raw = (rangeMax - rangeMin) * scale / kMaxTics;
+  const qreal magnitude = std::pow(10.0, std::floor(std::log10(raw)));
+  qreal step = 10;
+  for (const qreal s : {1.0, 2.0, 5.0}) {
+    if (raw <= s * magnitude * (1 + kEps)) {
+      step = s;
+      break;
+    }
   }
-  setMinMax(usedMin + delta_val, usedMax + delta_val);
+  const qreal shownInterval = step * magnitude;
+
+  ticInterval = shownInterval / scale;
+  decimals = qMax(0, -qint32(std::floor(std::log10(shownInterval) + kEps)));
+  valid = std::isfinite(ticInterval) && ticInterval > 0;
+}
+
+void CPlotAxis::calcTime() {
+  const qreal raw = qMax(rangeMax - rangeMin, 1.0) / kMaxTics;
+
+  qint64 step = 0;
+  for (const qint64 s : kTimeSteps) {
+    if (raw <= s) {
+      step = s;
+      break;
+    }
+  }
+  if (step == 0) {
+    step = qint64(std::ceil(raw / kDay)) * kDay;
+  }
+
+  ticInterval = step;
+  valid = true;
 }

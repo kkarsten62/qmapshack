@@ -26,7 +26,8 @@
 #include "gis/CGisWorkspace.h"
 #include "gis/trk/CGisItemTrk.h"
 #include "helpers/CSettings.h"
-#include "plot/CPlotProfile.h"
+#include "plot/CPlotController.h"
+#include "plot/CPlotRenderer.h"
 
 CScreenshotDialog::CScreenshotDialog(CCanvas& canvas, QWidget* parent) : QDialog(parent), canvas(canvas) {
   setupUi(this);
@@ -112,11 +113,7 @@ void CScreenshotDialog::slotPrint() {
 
   CGisItemTrk* trk = getTrackForProfile();
   if (trk != nullptr) {
-    CPlotProfile plot(trk, IPlot::eModeNormal, CMainWindow::self().getBestWidgetForParent());
-    plot.resize(pixmap.width(), heightProfile);
-    QImage image(plot.size(), QImage::Format_ARGB32);
-    plot.save(image, nullptr);
-
+    const QImage& image = getProfile(*trk, pixmap.width());
     const QImage& profileScaled = image.scaled(r.size().toSize(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
 
     if (r.height() > (canvasScaled.height() + profileScaled.height())) {
@@ -144,13 +141,33 @@ QPixmap CScreenshotDialog::getScreenshot(CGisItemTrk* trk) {
   canvas.render(&p);
 
   if (trk != nullptr) {
-    CPlotProfile plot(trk, IPlot::eModeNormal, CMainWindow::self().getBestWidgetForParent());
-    plot.resize(pixmap.width(), heightProfile);
-
-    QImage image(plot.size(), QImage::Format_ARGB32);
-    plot.save(image, nullptr);
-    p.drawImage(0, canvas.height(), image);
+    p.drawImage(0, canvas.height(), getProfile(*trk, pixmap.width()));
   }
 
   return pixmap;
+}
+
+QImage CScreenshotDialog::getProfile(CGisItemTrk& trk, qint32 width) {
+  SETTINGS;
+  CPlotStyle style = CPlotStyle::normal(CMainWindow::self().getMapFont());
+  style.showMarkerLabels = cfg.value("Plot/showWptLabels", false).toBool();
+
+  const CPlotData& data = CPlotController::plotData(trk, CPlotController::profileSetup());
+  CPlotRenderer renderer(data, style);
+  const CPlotData::extent_t& range = CPlotController::limitRange(trk, data, CPlotData::YSide::eLeft);
+  if (range.isValid()) {
+    renderer.setYView(CPlotData::YSide::eLeft, range.min, range.max);
+  }
+
+  // a fixed light scheme: the image is printed on white paper and appended to a map
+  QPalette palette;
+  palette.setColor(QPalette::Base, Qt::white);
+  palette.setColor(QPalette::Text, Qt::black);
+  palette.setColor(QPalette::Mid, Qt::gray);
+
+  QImage image(width, heightProfile, QImage::Format_ARGB32);
+  image.fill(Qt::white);
+  QPainter p(&image);
+  renderer.render(p, image.rect(), palette);
+  return image;
 }

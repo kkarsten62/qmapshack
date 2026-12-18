@@ -142,6 +142,14 @@ set( SRCS
     gis/trk/CSelectActivityColor.cpp
     gis/trk/CTableTrk.cpp
     gis/trk/CTableTrkInfo.cpp
+    gis/trk/CTrkArrangeDialog.cpp
+    gis/trk/CTrkFilterWindow.cpp
+    gis/trk/CTrkInfoPanel.cpp
+    gis/trk/CTrkReadout.cpp
+    gis/trk/CTrkScenario.cpp
+    gis/trk/CTrkScenarioLimits.cpp
+    gis/trk/CTrkScenarioStore.cpp
+    gis/trk/CTrkStyleWindow.cpp
     gis/trk/CTrkToAreaDialog.cpp
     gis/trk/CTrkToRteDialog.cpp
     gis/trk/CTrackData.cpp
@@ -200,6 +208,7 @@ set( SRCS
     helpers/CInputDialog.cpp
     helpers/CLimit.cpp
     helpers/CLimitSet.cpp
+    helpers/CLimitShared.cpp
     helpers/CLinksDialog.cpp
     helpers/CMapIconSizesSetup.cpp
     helpers/CPhotoViewer.cpp
@@ -286,14 +295,16 @@ set( SRCS
     mouse/line/CScrOptRangeLine.cpp
     mouse/line/ILineOp.cpp
     mouse/line/IMouseEditLine.cpp
-    plot/CPlot.cpp
     plot/CPlotAxis.cpp
-    plot/CPlotAxisTime.cpp
+    plot/CPlotController.cpp
     plot/CPlotData.cpp
-    plot/CPlotProfile.cpp
+    plot/CPlotLimitsDialog.cpp
+    plot/CPlotRenderer.cpp
+    plot/CPlotSetup.cpp
+    plot/CPlotSetupDialog.cpp
+    plot/CPlotStyle.cpp
     plot/CPlotTrack.cpp
-    plot/IPlot.cpp
-    plot/ITrack.cpp
+    plot/CPlotWidget.cpp
     poi/CPoiCategory.cpp
     poi/CPoiDraw.cpp
     poi/CPoiFileItem.cpp
@@ -565,6 +576,14 @@ set( HDRS
     gis/trk/CSelectActivityColor.h
     gis/trk/CTableTrk.h
     gis/trk/CTableTrkInfo.h
+    gis/trk/CTrkArrangeDialog.h
+    gis/trk/CTrkFilterWindow.h
+    gis/trk/CTrkInfoPanel.h
+    gis/trk/CTrkReadout.h
+    gis/trk/CTrkScenario.h
+    gis/trk/CTrkScenarioLimits.h
+    gis/trk/CTrkScenarioStore.h
+    gis/trk/CTrkStyleWindow.h
     gis/trk/CTrkToAreaDialog.h
     gis/trk/CTrkToRteDialog.h
     gis/trk/CTrackData.h
@@ -624,6 +643,7 @@ set( HDRS
     helpers/CInputDialog.h
     helpers/CLimit.h
     helpers/CLimitSet.h
+    helpers/CLimitShared.h
     helpers/CLinksDialog.h
     helpers/CMapIconSizesSetup.h
     helpers/CPhotoViewer.h
@@ -647,6 +667,7 @@ set( HDRS
     helpers/CWebPage.h
     helpers/CWptIconDialog.h
     helpers/CWptIconManager.h
+    helpers/ILimitStore.h
     helpers/Platform.h
     helpers/Signals.h
     helpers/Tristate.h
@@ -719,14 +740,16 @@ set( HDRS
     mouse/line/CScrOptRangeLine.h
     mouse/line/ILineOp.h
     mouse/line/IMouseEditLine.h
-    plot/CPlot.h
     plot/CPlotAxis.h
-    plot/CPlotAxisTime.h
+    plot/CPlotController.h
     plot/CPlotData.h
-    plot/CPlotProfile.h
+    plot/CPlotLimitsDialog.h
+    plot/CPlotRenderer.h
+    plot/CPlotSetup.h
+    plot/CPlotSetupDialog.h
+    plot/CPlotStyle.h
     plot/CPlotTrack.h
-    plot/IPlot.h
-    plot/ITrack.h
+    plot/CPlotWidget.h
     poi/CPoiCategory.h
     poi/CPoiDraw.h
     poi/CPoiFileItem.h
@@ -912,6 +935,9 @@ set( UIS
     gis/trk/IListTrkPts.ui
     gis/trk/IScrOptTrk.ui
     gis/trk/ISelectActivityColor.ui
+    gis/trk/ITrkArrangeDialog.ui
+    gis/trk/ITrkFilterWindow.ui
+    gis/trk/ITrkStyleWindow.ui
     gis/trk/ITrkToAreaDialog.ui
     gis/trk/ITrkToRteDialog.ui
     gis/trk/filter/IFilterChangeStartPoint.ui
@@ -970,6 +996,8 @@ set( UIS
     mouse/IScrOptSelect.ui
     mouse/line/IScrOptEditLine.ui
     mouse/line/IScrOptRangeLine.ui
+    plot/IPlotLimitsDialog.ui
+    plot/IPlotSetupDialog.ui
     poi/IPoiList.ui
     poi/IPoiPathSetup.ui
     poi/IPoiPropSetup.ui
@@ -1278,4 +1306,5 @@ if(BUILD_TESTING)
     add_subdirectory(gis/trk/test)
     add_subdirectory(helpers/test)
     add_subdirectory(map/garmin/test)
+    add_subdirectory(plot/test)
 endif()
