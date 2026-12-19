@@ -1,7 +1,8 @@
 /* The colours (--window, --base, ...) are set by diary.js from the application's palette. */
 * { box-sizing: border-box; }
-html { background: var(--base); }
-body { margin: 0; padding: 18px 20px; color: var(--text); line-height: 1.45;
+/* scroll-padding-top: what gets focus scrolls below the ruler */
+html { background: var(--base); scroll-padding-top: 17px; }
+body { margin: 0; padding: 0 var(--margin-right) 18px var(--margin-left); color: var(--text); line-height: 1.45;
        container-type: inline-size; --arrow: 21px; }
 a:any-link { color: var(--link); }
 button { font: inherit; color: inherit; }
@@ -10,6 +11,22 @@ body > h1 { font-size: 1.9em; line-height: 1.2; margin: 0 0 8px; overflow-wrap: 
 section > h2 { font-size: 1.25em; margin: 0; }
 .facts h3, .text > h3 { font-size: .92em; font-weight: 400; color: var(--dim); margin: 0; }
 p.sub { margin: 0 0 10px; overflow-wrap: anywhere; }
+
+/* the margins: a ruler as wide as the window, with a stop for each; it stays at the top, the page scrolls below it */
+.ruler { position: sticky; top: 0; z-index: 10; height: 16px; margin: 0 calc(-1 * var(--margin-right)) 14px calc(-1 * var(--margin-left));
+         border-bottom: 1px solid var(--line); user-select: none; touch-action: none;
+         background: linear-gradient(to right, var(--dim) 1px, transparent 1px) 0 100% / 100px 9px repeat-x,
+                     linear-gradient(to right, var(--dim) 1px, transparent 1px) 0 100% / 50px 6px repeat-x,
+                     linear-gradient(to right, var(--line) 1px, transparent 1px) 0 100% / 10px 3px repeat-x, var(--base); }
+.ruler::before, .ruler::after { content: ""; position: absolute; top: 0; bottom: 0; background: var(--line); opacity: .4; }
+.ruler::before { left: 0; width: var(--margin-left); }
+.ruler::after { right: 0; width: var(--margin-right); }
+.marginStop { position: absolute; z-index: 1; top: 0; width: 14px; height: 16px; cursor: ew-resize; }
+.marginStop[data-margin=left] { left: var(--margin-left); transform: translateX(-50%); }
+.marginStop[data-margin=right] { right: var(--margin-right); transform: translateX(50%); }
+.marginStop::after { content: ""; position: absolute; left: 0; top: 0; border: solid transparent; border-width: 10px 7px 0;
+                     border-top-color: var(--dim); }
+.marginStop:hover::after, .marginStop:focus-visible::after { border-top-color: var(--link); }
 
 /* links to edit */
 .edit { display: inline-block; padding: 2px 4px; line-height: 1; opacity: .6; vertical-align: middle; }
@@ -40,7 +57,7 @@ a.add:hover { border-color: var(--link); color: var(--link); }
 
 /* list of items */
 section { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; }
-section:first-child { border: 0; margin: 0; padding: 0; }
+.ruler + section { border: 0; margin: 0; padding: 0; }
 .list { margin-top: 6px; }
 .item + .item { border-top: 1px solid var(--line); }
 .head { display: flex; align-items: center; }
@@ -82,9 +99,18 @@ section:first-child { border: 0; margin: 0; padding: 0; }
 .tile .halo { stroke: #fff; stroke-width: 6; opacity: .85; }
 .tile.mapped .line { stroke: #0000d8; stroke-width: 3; }
 .profile { display: block; width: 100%; }
-.profile .line { stroke-width: 1.6; }
-.profile .area { fill: var(--ink); opacity: .14; }
-.profile .act { opacity: .3; }
+.profile .line { stroke: var(--graph); stroke-width: 1.6; }
+/* the activities as the graphs of a track draw them (CPlotRenderer), in colours by CDiaryData;
+   the opacity of .noActivity is kNoActivityFill */
+.profile .area { fill: var(--graphFill); }
+.profile .noActivity { fill: var(--text); opacity: .14; }
+.profile .start { stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* as wide as the part of its activity: the icon with its chip of 20px is left out if it does not fit;
+   the chip as kActivityIconSize, kActivityChipPad and kActivityChipOpacity in CPlotRenderer.cpp */
+.stops > .actIcon { display: flex; justify-content: center; height: 0; transform: none; container-type: inline-size; }
+.stops .actIcon img { position: static; box-sizing: border-box; width: 20px; height: 20px; margin: -20px 0 0; padding: 2px;
+                      border-radius: 3px; background: color-mix(in srgb, var(--base) 85%, transparent); }
+@container (max-width: 19.9px) { .stops .actIcon img { display: none; } }
 .stops { position: relative; }
 .stops i { position: absolute; width: 1px; background: var(--dim); }
 .stops > div { position: absolute; transform: translateX(-50%); }
@@ -153,23 +179,26 @@ section:first-child { border: 0; margin: 0; padding: 0; }
   .body { grid-template-columns: minmax(0, 1fr); padding-left: 10px; }
 }
 
-/* paper is white, whatever the theme of the application */
 @page { @bottom-right { content: counter(page) " / " counter(pages); font: 8pt sans-serif; color: #555; } }
-@media print {
-  :root { --window: #fff !important; --base: #fff !important; --text: #000 !important; --dim: #555 !important;
-          --line: #bbb !important; --link: #0000c0 !important; --ink: #000080 !important; --error: #b00000 !important;
-          --errorBack: #fff !important; color-scheme: light !important; font-size: 9.5pt !important; }
-  * { -webkit-print-color-adjust: exact; }
-  body { padding: 0; min-height: 0 !important; --arrow: 0px; }
-  .row::before, .edit, .missing, .more, .groups:has([aria-pressed=true]) [aria-pressed=false] { display: none; }
-  .dark .tile .map { filter: none; }
-  .scroll { overflow: visible; }
-  .sums > div { padding: 0 9px; }
-  .sums b { font-size: 1.4em; }
-  .roadbook, .along { padding-left: 10px; }
-  .roadbook > table > * > tr > * { padding-right: 10px; }
-  .where .profile { width: 90px; }
-  .row.waypoints .sub { white-space: normal; }
-  .head:not(:last-child), h2, .text > h3 { break-after: avoid; }
-  .head, .body, .sums, .along .stop, tr, .roadbook > table > tbody { break-inside: avoid; }
-}
+/* a PDF without page breaks has no page number */
+@page pageless { @bottom-right { content: none; } }
+.pageless body { page: pageless; }
+/* paper, set by setPrinting(): white whatever the theme of the application; also measured for a PDF without pages */
+:root.paper { --window: #fff !important; --base: #fff !important; --text: #000 !important; --dim: #555 !important;
+              --line: #bbb !important; --link: #0000c0 !important; --ink: #000080 !important; --error: #b00000 !important;
+              --errorBack: #fff !important; --graph: var(--paperGraph) !important;
+              --graphFill: var(--paperGraphFill) !important; color-scheme: light !important; font-size: 9.5pt !important; }
+.paper * { -webkit-print-color-adjust: exact; }
+.paper body { padding: 0; min-height: 0 !important; --arrow: 0px; }
+.paper :is(.ruler, .edit, .missing, .more, .groups:has([aria-pressed=true]) [aria-pressed=false]),
+.paper .row::before { display: none; }
+.paper.dark .tile .map { filter: none; }
+.paper .scroll { overflow: visible; }
+.paper .sums > div { padding: 0 9px; }
+.paper .sums b { font-size: 1.4em; }
+.paper :is(.roadbook, .along) { padding-left: 10px; }
+.paper .roadbook > table > * > tr > * { padding-right: 10px; }
+.paper .where .profile { width: 90px; }
+.paper .row.waypoints .sub { white-space: normal; }
+.paper :is(.head:not(:last-child), h2, .text > h3) { break-after: avoid; }
+.paper :is(.head, .body, .sums, .along .stop, tr, .roadbook > table > tbody) { break-inside: avoid; }

@@ -31,17 +31,18 @@
 #include "gis/trk/CActivityTrk.h"
 #include "gis/trk/CEnergyCycling.h"
 #include "gis/trk/CTrackData.h"
-
-//KKA start
-#include "gis/trk/CFitData.h"
-//KKA end
-
+#include "gis/trk/CTrkScenario.h"
+#include "gis/trk/CTrkScenarioLimits.h"
 #include "gis/trk/filter/CFilterSpeedCycle.h"
 #include "gis/trk/filter/CFilterSpeedHike.h"
 #include "gis/trk/surface/CSurfaceTrk.h"
 #include "helpers/CLimitSet.h"
 #include "helpers/CSmoothingSpline.h"
 #include "helpers/CValue.h"
+
+//KKA start
+#include "gis/trk/CFitData.h"
+//KKA end
 
 using std::numeric_limits;
 
@@ -220,14 +221,14 @@ class CGisItemTrk : public IGisItem, public IGisLine {
      @return
    */
   QString getInfo(quint32 feature) const override;
+  /** @return the summary as a table of values and the warnings below it */
+  QString getInfoSummary() const;
   /// get a summary of a selected range
   QString getInfoRange() const;
-  /// get a summary of a selected range defined by two track points
-  QString getInfoRange(const CTrackData::trkpt_t& trkpt1, const CTrackData::trkpt_t& trkpt2) const;
+  /** @return the statistics between two track points; ascent and descent NOFLOAT if the track's elevation is invalid */
+  CTrackData::range_stats_t getRangeStats(const CTrackData::trkpt_t& pt1, const CTrackData::trkpt_t& pt2) const;
   /// get a summary for a track point
   QString getInfoTrkPt(const CTrackData::trkpt_t& pt) const;
-  /// get a progress summary for a selected track point
-  QString getInfoProgress(const CTrackData::trkpt_t& pt) const;
 
   QString getInfoLimits() const;
 
@@ -309,6 +310,21 @@ class CGisItemTrk : public IGisItem, public IGisLine {
    */
   void setColorizeSource(QString src);
 
+  /** @return the id of the selected scenario, empty if none was selected; the scenario's file can be missing */
+  const QString& getScenarioId() const { return scenarioId; }
+  /** @brief Select a scenario. Adds no history entry; not saved for a track on a device */
+  void setScenarioId(const QString& id);
+
+  /** @return the scenario with its unsaved changes if the details are open, else the stored one; GUI thread only */
+  const CTrkScenario& getScenario() const;
+  /** @brief Change the limits in the scenario of the open details; nothing happens if there are none */
+  void setScenarioLimit(const QString& source, const CTrkScenario::limit_t& limit);
+  /** @brief Update nothing but the graphs; unlike updateVisuals() it can be used while the track is deleted */
+  void updateGraphs();
+
+  /** @brief Load a history entry, the current read only mode and scenario id are preserved */
+  void selectHistory(int idx) override;
+
   /** @brief Get the current colorize source.
 
       @return  The new source to use.
@@ -329,6 +345,8 @@ class CGisItemTrk : public IGisItem, public IGisLine {
   qreal getMax(const QString& source) const;
 
  private:
+  /** @return the red warnings about invalid values, each on a line of its own */
+  QString getInfoWarnings() const;
   void drawColorized(QPainter& p) const;
   void drawColorizedByActivity(QPainter& p) const;
   void drawColorizedByCategory(QPainter& p) const;
@@ -789,6 +807,9 @@ class CGisItemTrk : public IGisItem, public IGisLine {
   void updateFromDB(quint64 id, QSqlDatabase& db) override;
 
  private:
+  /** @brief The "All tracks" limits of the color gradient, one store for all tracks. */
+  static ILimitStore& sharedColorLimits();
+
   fGetLimit _getMin = [this](const QString& source) { return getMin(source); };
 
   fGetLimit _getMax = [this](const QString& source) { return getMax(source); };
@@ -817,8 +838,10 @@ class CGisItemTrk : public IGisItem, public IGisLine {
   CLimit& getColorLimit() { return *colorLimit; }
 
  private:
-  CLimitSet graphLimits{"TrackDetails/Limits", _getMin, _getMax, _getMinProp, _getMaxProp, _getUnitProp, _markChanged};
-  CLimitSet colorLimits{"TrackDetails/Style", _getMin, _getMax, _getMin, _getMax, _getUnitProp, _markChanged};
+  CTrkScenarioLimits scenarioLimits{*this};
+  CLimitSet graphLimits{scenarioLimits, _getMin,      _getMax,      _getMinProp,
+                        _getMaxProp,    _getUnitProp, _markChanged, CLimit::eModeSys};
+  CLimitSet colorLimits{sharedColorLimits(), _getMin, _getMax, _getMin, _getMax, _getUnitProp, _markChanged};
   /** the limits of the current colorize source, never nullptr: its source is the colorize source */
   CLimit* colorLimit = &colorLimits.get(QString());
 
@@ -945,6 +968,8 @@ class CGisItemTrk : public IGisItem, public IGisLine {
   const CTrackData::trkpt_t* mouseRange1 = nullptr;      //< the first point of a range selection
   const CTrackData::trkpt_t* mouseRange2 = nullptr;      //< the second point of a range selection
   /**@}*/
+
+  QString scenarioId;
 
   QPointer<CDetailsTrk> dlgDetails;  //< the track's details dialog if any
   QPointer<CScrOptTrk> scrOpt;       //< the track's screen option if visible

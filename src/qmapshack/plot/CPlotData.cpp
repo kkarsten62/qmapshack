@@ -1,5 +1,5 @@
 /**********************************************************************************************
-    Copyright (C) 2014 Oliver Eichler <oliver.eichler@gmx.de>
+    Copyright (C) 2026 Oliver Eichler <oliver.eichler@gmx.de>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -18,59 +18,74 @@
 
 #include "plot/CPlotData.h"
 
-#include "plot/CPlotAxis.h"
-#include "plot/CPlotAxisTime.h"
-#include "units/IUnit.h"
+#include <algorithm>
 
-CPlotData::CPlotData(axistype_e type, QObject* parent) : QObject(parent), axisType(type) {
-  setXAxisType(type);
-  yaxis = new CPlotAxis(this);
-}
-
-CPlotData::~CPlotData() {}
-
-void CPlotData::setXAxisType(axistype_e type) {
-  delete xaxis;
-
-  if (type == eAxisLinear) {
-    xaxis = new CPlotAxis(this);
-  } else {
-    xaxis = new CPlotAxisTime(this);
-  }
-  xaxis->setAutoscale(false);
-
-  axisType = type;
-}
-
-void CPlotData::setLimits() {
-  if (lines.size() == 0 || badData) {
+namespace {
+void grow(CPlotData::extent_t& extent, qreal val) {
+  if (!extent.isValid()) {
+    extent.min = val;
+    extent.max = val;
     return;
   }
+  extent.min = qMin(extent.min, val);
+  extent.max = qMax(extent.max, val);
+}
+}  // namespace
 
-  {
-    const QPointF& p = lines.first().points.first();
-    xmin = p.x();
-    xmax = p.x();
-    ymin = p.y();
-    ymax = p.y();
+CPlotData::extent_t CPlotData::series_t::yExtent() const {
+  extent_t extent;
+  for (const QPointF& point : points) {
+    if (point.y() != NOFLOAT) {
+      grow(extent, point.y());
+    }
   }
+  return extent;
+}
 
-  for (const line_t& line : std::as_const(lines)) {
-    const QPolygonF& points = line.points;
-    for (const QPointF& p : points) {
-      if (p.y() != NOFLOAT) {
-        xmin = qMin(xmin, p.x());
-        xmax = qMax(xmax, p.x());
-        ymin = qMin(ymin, p.y());
-        ymax = qMax(ymax, p.y());
+qsizetype CPlotData::addSeries(const series_t& newSeries) {
+  Q_ASSERT(newSeries.ids.isEmpty() || newSeries.ids.size() == newSeries.points.size());
+  seriesList << newSeries;
+  series_t& item = seriesList.last();
+  if (!item.ids.isEmpty()) {
+    qsizetype idx = 0;
+    item.ids.removeIf([&](qint32) { return newSeries.points[idx++].x() == NOFLOAT; });
+  }
+  item.points.removeIf([](const QPointF& point) { return point.x() == NOFLOAT; });
+  return seriesList.size() - 1;
+}
+
+qreal CPlotData::focusValue(qsizetype idxSeries) const {
+  if (idxSeries < 0 || idxSeries >= seriesList.size() || focusId == NOIDX) {
+    return NOFLOAT;
+  }
+  const series_t& item = seriesList[idxSeries];
+  const auto it = std::lower_bound(item.ids.cbegin(), item.ids.cend(), focusId);
+  if (it == item.ids.cend() || *it != focusId) {
+    return NOFLOAT;
+  }
+  return item.points[it - item.ids.cbegin()].y();
+}
+
+CPlotData::extent_t CPlotData::xExtent() const {
+  extent_t extent;
+  for (const series_t& item : seriesList) {
+    for (const QPointF& point : item.points) {
+      if (point.y() != NOFLOAT) {
+        grow(extent, point.x());
       }
     }
   }
+  return extent;
+}
 
-  if (xmin == xmax) {
-    badData = true;
-  } else {
-    xaxis->setLimits(xmin, xmax);
-    yaxis->setLimits(ymin, ymax);
+CPlotData::extent_t CPlotData::yExtent(YSide side) const {
+  extent_t extent;
+  for (const series_t& item : seriesList) {
+    const extent_t& added = item.yExtent();
+    if (item.side == side && added.isValid()) {
+      grow(extent, added.min);
+      grow(extent, added.max);
+    }
   }
+  return extent;
 }

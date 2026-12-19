@@ -19,26 +19,104 @@
 #ifndef CPLOTTRACK_H
 #define CPLOTTRACK_H
 
+#include <QCoreApplication>
+#include <QImage>
+#include <QPolygonF>
+#include <QTimer>
 #include <QWidget>
 
-#include "plot/ITrack.h"
+#include "canvas/CMapSnapshot.h"
+#include "gis/proj_x.h"
+#include "gis/trk/CTrackData.h"
 
 class CGisItemTrk;
+class QToolButton;
 
-class CPlotTrack : public QWidget, public ITrack {
+/**
+   @brief Overview of a track
+
+   A track (setTrack(CGisItemTrk*)) is drawn on the maps of the current map view, as soon as they are drawn, with the
+   point in focus and the selected range: the whole track, or zoomed in by the mouse wheel around the point in focus. A
+   list of points (setTrack(const QPolygonF&)) is drawn as an outline.
+ */
+class CPlotTrack : public QWidget {
+  Q_DECLARE_TR_FUNCTIONS(CPlotTrack)
+
  public:
-  CPlotTrack(QWidget* parent);
-  CPlotTrack(CGisItemTrk* trk, QWidget* parent);
-  virtual ~CPlotTrack();
+  explicit CPlotTrack(QWidget* parent);
+  ~CPlotTrack() override;
 
-  void setMouseFocus(qreal lon, qreal lat);
+  void setTrack(CGisItemTrk* track);
+  void setTrack(const QPolygonF& track);
+
+  void setMouseFocus(const CTrackData::trkpt_t* pt);
+  /** @param pt1, pt2  visible points, nullptr for no range */
+  void setMouseRangeFocus(const CTrackData::trkpt_t* pt1, const CTrackData::trkpt_t* pt2);
+
+  QSize sizeHint() const override;
+  /** @return true when no map is due or drawing */
+  bool isDrawComplete() const;
 
  protected:
+  void changeEvent(QEvent* e) override;
+  void hideEvent(QHideEvent* e) override;
   void resizeEvent(QResizeEvent* e) override;
+  void showEvent(QShowEvent* e) override;
   void paintEvent(QPaintEvent* e) override;
+  void wheelEvent(QWheelEvent* e) override;
 
  private:
-  QPointF pos = NOPOINTF;
+  /**
+     @param size   in logical pixels
+     @param ratio  device pixels per logical pixel
+   */
+  void setSize(const QSize& size, qreal ratio);
+  void setupProjection(const QRectF& boundingBox);
+  void updateData();
+  /** @brief Draw the outline buffer, rendered first if outdated. */
+  void drawOutline(QPainter& p);
+  void renderOutline();
+
+  /** @return [rad], the area the map should show, null if none */
+  QRectF areaWanted() const;
+  void setZoom(qint32 steps);
+  void drawMap();
+  void slotDrawn(const QImage& image, const QPolygonF& shapePx);
+  void paintTrack(QPainter& p);
+
+  CProj proj;
+  qreal worldWidth = 0; /**< x of proj repeats every worldWidth; 0 if it does not */
+
+  bool needsRedraw = true;
+  CGisItemTrk* trk = nullptr;
+  QPolygonF coords;
+  QPolygonF line;
+
+  QImage buffer;
+
+  QPointF scale;
+  qint32 xoff = 0;
+  qint32 yoff = 0;
+
+  CMapSnapshot snapshot;
+  // the resize events of a layout come in bursts
+  QTimer timerDraw;
+  QToolButton* toolWhole;
+  qint32 zoomSteps = 0;  /**< zoom steps of the map view past the whole track */
+  qint32 wheelDelta = 0; /**< of a wheel turn not yet a step */
+  // [rad], visible points, continuous across 180°
+  QPolygonF lineRad;
+  // something has changed during a draw
+  bool isOutdated = false;
+  // the track is drawn on imageMap, else as outline
+  bool hasMap = false;
+  // null without a map at this place
+  QImage imageMap;
+  // [px] of imageMap, indexed by idxVisible
+  QPolygonF linePx;
+  qint32 idxFocus = NOIDX;
+  qint32 idxRange1 = NOIDX;
+  qint32 idxRange2 = NOIDX;
 };
 
 #endif  // CPLOTTRACK_H

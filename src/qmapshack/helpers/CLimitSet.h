@@ -30,8 +30,9 @@ class QDataStream;
  */
 class CLimitSet {
  public:
-  CLimitSet(const QString& cfgPath, fGetLimit getMin, fGetLimit getMax, fGetLimit getMinAuto, fGetLimit getMaxAuto,
-            fGetUnit getUnit, fMarkChanged markChanged);
+  /** @param shared, modeDefault  see CLimit; shared must outlive the set */
+  CLimitSet(ILimitStore& shared, fGetLimit getMin, fGetLimit getMax, fGetLimit getMinAuto, fGetLimit getMaxAuto,
+            fGetUnit getUnit, fMarkChanged markChanged, CLimit::mode_e modeDefault = CLimit::eModeAuto);
 
   /**
      @brief Get the limits of a value. They are created on the first call.
@@ -69,15 +70,24 @@ class CLimitSet {
      readSingle().
    */
   void dropUnusedRanges();
+  /**
+     @brief The value @p from has no limits of its own any more, without a signal or a changed mark.
+
+     User limits of @p from go to @p into unless that has its own; all others are forgotten.
+   */
+  void merge(const QString& from, const QString& into);
+  /** @brief Automatic limits take the default mode, without a signal or a changed mark. */
+  void dropAutoMode();
 
  private:
-  const QString cfgPath;
+  ILimitStore& shared;
   const fGetLimit funcGetMin;
   const fGetLimit funcGetMax;
   const fGetLimit funcGetMinAuto;
   const fGetLimit funcGetMaxAuto;
   const fGetUnit funcGetUnit;
   const fMarkChanged funcMarkChanged;
+  const CLimit::mode_e modeDefault;
 
   std::map<QString, CLimit> limits;
 };

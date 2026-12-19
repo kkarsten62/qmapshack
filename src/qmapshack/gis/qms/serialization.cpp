@@ -599,6 +599,7 @@ QDataStream& CGisItemTrk::operator>>(QDataStream& stream) const {
 
   graphLimits.write(out);
   colorLimits.write(out);
+  out << scenarioId;
 
   stream.writeRawData(MAGIC_TRK, MAGIC_SIZE);
   stream << VER_TRK;
@@ -697,11 +698,19 @@ QDataStream& CGisItemTrk::operator<<(QDataStream& stream) {
   } else {
     graphLimits.dropUnusedRanges();
   }
+  // older versions have limits for the speed over time, too
+  graphLimits.merge(CKnownExtension::internalSpeedTime, CKnownExtension::internalSpeedDist);
+  // the default of older versions
+  graphLimits.dropAutoMode();
   if (version >= 102) {
     // replaces the record for older versions
     colorLimits.read(in);
   } else {
     colorLimits.dropUnusedRanges();
+  }
+  scenarioId.clear();
+  if (version > 10) {
+    in >> scenarioId;
   }
 
   /* [Issue #408] Export of a database is broken

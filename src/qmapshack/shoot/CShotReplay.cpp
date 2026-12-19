@@ -35,7 +35,8 @@
 #include "gis/CGisListWks.h"
 #include "gis/CGisWorkspace.h"
 #include "gis/trk/CGisItemTrk.h"
-#include "plot/IPlot.h"
+#include "plot/CPlotController.h"
+#include "plot/CPlotWidget.h"
 #include "shoot/CShotAddress.h"
 #include "shoot/CShotContext.h"
 #include "shoot/CShotHandlers.h"
@@ -226,17 +227,18 @@ void CShotReplay::clear(const QJsonArray& scenario, CShotContext& ctx) {
     canvas->abortMouse();
     canvas->resetMouse();
   }
-  // A plot owns the range it started, so the track refuses other resets; an idle plot's slotStopRange() resets the
-  // track's mode and filter tab.
-  for (IPlot* plot : main->findChildren<IPlot*>()) {
-    // Private slots, so by name: a rename is reported here.
-    if (plot->isSelectingRange() && !QMetaObject::invokeMethod(plot, "slotStopRange")) {
-      qWarning() << "shoot: a range selected in a plot cannot be ended, so the next replay may start with it. "
-                    "IPlot::slotStopRange() was renamed; update CShotReplay::clear().";
+  // A controller owns the range it started, so the track refuses other resets; its slotStopRange() gives the
+  // track's mode back.
+  const QList<CPlotController*>& controllers = main->findChildren<CPlotController*>();
+  for (CPlotController* controller : controllers) {
+    if (controller->isSelectingRange()) {
+      controller->slotStopRange();
     }
-    if (plot->isZoomed() && !QMetaObject::invokeMethod(plot, "slotResetZoom")) {
-      qWarning() << "shoot: a zoomed plot cannot be reset, so the next replay may start zoomed. "
-                    "IPlot::slotResetZoom() was renamed; update CShotReplay::clear().";
+  }
+  const QList<CPlotWidget*>& plots = main->findChildren<CPlotWidget*>();
+  for (CPlotWidget* plot : plots) {
+    if (plot->isZoomed()) {
+      plot->resetZoom();
     }
   }
   // resetMouse() and slotStopRange() delete later, and processEvents() never delivers DeferredDelete.

@@ -20,8 +20,10 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <memory>
 
 #include "helpers/CLimitSet.h"
+#include "helpers/CLimitShared.h"
 #include "setup/CAppOpts.h"
 
 // CSettings reads the config file from here.
@@ -45,6 +47,9 @@ class test_CLimitSet : public QObject {
   void readTruncated();
   void writeSingleForOldVersion_data();
   void writeSingleForOldVersion();
+  void merge_data();
+  void merge();
+  void sharedAsDefault();
 
  private:
   QTemporaryDir dir;
@@ -57,7 +62,8 @@ static QString noUnit(const QString&) { return QString(); }
 /** A set that counts how often it marks its track as changed. */
 struct set_t {
   int cntChanged = 0;
-  CLimitSet set{"Test", dataMin, dataMax, dataMin, dataMax, noUnit, [this]() { ++cntChanged; }};
+  CLimitShared shared{"Test"};
+  CLimitSet set{shared, dataMin, dataMax, dataMin, dataMax, noUnit, [this]() { ++cntChanged; }};
 };
 
 static void setUser(CLimit& limit, qreal min, qreal max) {
@@ -257,6 +263,80 @@ void test_CLimitSet::writeSingleForOldVersion() {
   s.set.writeSingle(out, "ele");
   QCOMPARE(buffer,
            hasUser ? oldRecord(CLimit::eModeUser, "ele", 200, 800) : oldRecord(CLimit::eModeAuto, "ele", 100, 900));
+}
+
+void test_CLimitSet::merge_data() {
+  QTest::addColumn<CLimit::mode_e>("modeFrom");
+  QTest::addColumn<CLimit::mode_e>("modeInto");
+  QTest::addColumn<bool>("isTaken");
+  QTest::newRow("only the old value has user limits") << CLimit::eModeUser << CLimit::eModeAuto << true;
+  QTest::newRow("user limits win over all tracks") << CLimit::eModeUser << CLimit::eModeSys << true;
+  QTest::newRow("both have user limits") << CLimit::eModeUser << CLimit::eModeUser << false;
+  QTest::newRow("all tracks is not taken") << CLimit::eModeSys << CLimit::eModeAuto << false;
+}
+
+void test_CLimitSet::merge() {
+  QFETCH(CLimit::mode_e, modeFrom);
+  QFETCH(CLimit::mode_e, modeInto);
+  QFETCH(bool, isTaken);
+
+  set_t s;
+  CLimit& from = s.set.get("speedtime");
+  CLimit& into = s.set.get("speed");
+  setUser(from, 3, 4);
+  from.setMode(modeFrom);
+  if (modeInto == CLimit::eModeUser) {
+    setUser(into, 2, 5);
+  } else {
+    into.setMode(modeInto);
+  }
+  s.cntChanged = 0;
+  QSignalSpy spy(&into, &CLimit::sigChanged);
+
+  s.set.merge("speedtime", "speed");
+  QVERIFY(from.isDefault());
+  QCOMPARE(s.cntChanged, 0);
+  QCOMPARE(spy.count(), 0);
+  if (isTaken) {
+    compareUser(into, 3, 4);
+  } else if (modeInto == CLimit::eModeUser) {
+    compareUser(into, 2, 5);
+  } else {
+    QCOMPARE(into.getMode(), modeInto);
+  }
+}
+
+void test_CLimitSet::sharedAsDefault() {
+  CLimitShared shared{"Default"};
+  const auto create = [&shared]() {
+    return std::make_unique<CLimitSet>(shared, dataMin, dataMax, dataMin, dataMax, noUnit, []() {}, CLimit::eModeSys);
+  };
+  const auto set = create();
+  QVERIFY(set->get("ele").isDefault());
+  // own limits, automatic on both sides
+  set->get("speed").setMode(CLimit::eModeUser);
+  set->get("slope").setMode(CLimit::eModeAuto);
+
+  QByteArray buffer;
+  QDataStream out(&buffer, QIODevice::WriteOnly);
+  set->write(out);
+  const auto read = create();
+  QDataStream in(buffer);
+  read->read(in);
+  QCOMPARE(read->get("ele").getMode(), CLimit::eModeSys);
+  QCOMPARE(read->get("speed").getMode(), CLimit::eModeUser);
+  QCOMPARE(read->get("speed").getMinSet(), NOFLOAT);
+  QCOMPARE(read->get("slope").getMode(), CLimit::eModeAuto);
+
+  read->dropAutoMode();
+  QVERIFY(read->get("slope").isDefault());
+  QCOMPARE(read->get("speed").getMode(), CLimit::eModeUser);
+
+  // for an older version
+  QByteArray single;
+  QDataStream outSingle(&single, QIODevice::WriteOnly);
+  set->writeSingle(outSingle, "ele");
+  QCOMPARE(single, oldRecord(CLimit::eModeAuto, "ele", 100, 900));
 }
 
 QTEST_GUILESS_MAIN(test_CLimitSet)

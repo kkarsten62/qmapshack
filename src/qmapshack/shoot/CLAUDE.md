@@ -42,6 +42,8 @@ The writer's guide is `doc/WRITING_DOCS.md`: short, facts only, updated with eve
 - **A map is complete when `CCanvas::isDrawComplete()` says so**: no redraw outstanding,
   `drawContextViewportIsCurrent()`, no context running, and only then
   `CMapDraw::pendingTiles()` — `drawt()` holds `CMapItem::mutexActiveMaps` for its whole run.
+- **A track details map counts as a map of the image** (`trackMapsIn()`): `CPlotTrack::isDrawComplete()` waits for
+  its draw timer and `CMapSnapshot`; the details tab hides the canvas, so without it nothing waits.
 - **`settleStable()` asks `isDrawComplete()` before it renders, never after**, or a draw finishing
   mid-render passes with the load indicator in it. It skips a canvas not `isVisibleTo(w)` and
   refuses one that is but not `isVisible()` (a hidden canvas never clears `needsRedraw`). It also
@@ -125,9 +127,11 @@ The writer's guide is `doc/WRITING_DOCS.md`: short, facts only, updated with eve
   `activeTarget()` falls back to the window under the pointer: the state then has no active window.
 - **A docker behind a tab stays `isVisible()`**, moved to negative coordinates; a separator is found by walking from
   one neighbour to the other with `QMainWindow::isSeparator()`, through tab bars only.
-- **Every mark is the one red** (a disc see-through), with a thin light outline. The hand cursor is a drawn pointing hand
-  with light finger lines: DejaVu's U+261D is an outline glyph and fills to a blob. `CShotMarks::icon()` draws the
-  panel's marker buttons with the same code.
+- **Every mark is the one red** (a disc see-through), a frame also yellow or blue (`color`, marker
+  `frame-yellow`/`frame-blue`), with a thin light outline. A frame always waits for a click or a drag after
+  Ctrl+Shift+F10; a drag frames the outermost addressable widgets completely inside it and shown whole (`group`,
+  `CShotMarker::frameGroup()`). The hand cursor is a drawn pointing hand with light finger lines: DejaVu's U+261D is
+  an outline glyph and fills to a blob. `CShotMarks::icon()` draws the panel's marker buttons with the same code.
 - **`--only` is not a path glob**: `*` crosses `/`. Quote it.
 - **An exposure is built by `shootOne()` and deleted when the shot returns.** Its `TYPE` needs
   `Q_OBJECT` or `SHOT_EXPOSE` does not compile; the built widget is checked against
@@ -190,7 +194,8 @@ The writer's guide is `doc/WRITING_DOCS.md`: short, facts only, updated with eve
 - **`CShotFixture::load()`** loads the project the configuration names as `Shoot/fixtureProject`
   (`compose` writes the page fixture's first `*.qms` or `*.gpx`), waits for
   `CGisListWks::isWorkspaceLoaded()` (the restore does not check duplicates) and `IGisProject::isLoading()`, refuses a workspace already holding the project,
-  and hands the first trk/wpt/rte/area to `CShotContext`. Before the project it adds the folder
+  and hands the first trk/wpt/rte/area to `CShotContext`; a page's replay is refused when its project has no
+  route, even for images that show none. Before the project it adds the folder
   `Shoot/fixtureDevice` names as a `CDeviceGarmin` and waits for `CDeviceGarmin::isLoading()`; an archive
   loads only when expanded. Linux logs a failed UDisks mount for it, as the folder is no UDisks object.
 - **`shots.py compose`** adds to the base the absolute `mapPath`,
@@ -231,6 +236,8 @@ The writer's guide is `doc/WRITING_DOCS.md`: short, facts only, updated with eve
   `shots.py` runs each group (`CShotSelfTest::groups()` plus `doc`) in a process of its own, side by side (`-j`):
   a group must not rely on state another left. `SELFTEST_GROUPS` is the same list, compared on every run; handler
   coverage is the union of the groups' `unreplayed` reports.
+- **`track-details` checks the app, not the recorder**: track details and map profile behaviour no unit test
+  reaches (they need `CMainWindow` and a real track).
 - **The self test has a base of its own**, `doc/tools/selftest.ini`, with the default fixture: it
   checks the recorder, so a page's base can change without moving a case. `--page` only names the
   run. Its cases assume that base's arrangement; changing it means fixing the cases that break.
@@ -280,8 +287,8 @@ The writer's guide is `doc/WRITING_DOCS.md`: short, facts only, updated with eve
 
 ## Updating the images after a code change
 
-1. `shots.py --lang <lang> -o <scratch> replay`, en and de one after the other: two `shots.py` at once can take
-   each other's lock check for a running QMapShack.
+1. `shots.py --lang <lang> -o <scratch> replay` for every language in `LANGUAGES` (en, de, es, it), one after the
+   other: two `shots.py` at once can take each other's lock check for a running QMapShack.
 2. Compare `<scratch>` with `doc/<lang>/images` on RGB and alpha. Pillow's `getbbox()` on an RGBA difference
    looks at alpha only and calls changed images identical.
 3. Take an image again only when what its page explains changed (`.notes/documentation-plan.md`, Open). Shifted maps
@@ -306,11 +313,11 @@ The writer's guide is `doc/WRITING_DOCS.md`: short, facts only, updated with eve
   entry's `text`, replayed by the text with `activated`; typing is `key` with the final text; a moved
   dock is `arrange` with `saveState()` (`dockWidgetArea()` lies while floating).
 - **A surface is recorded in its own units, never a position**: canvas (geographic point plus item
-  hit), `IPlot` (x value), `CIconGrid` (icon name), row buttons (delegate name). Press to release is
+  hit), `CPlotWidget` (x value), `CIconGrid` (icon name), row buttons (delegate name). Press to release is
   one `click`, `drag` or `dclick`; something happening mid-gesture splits it into `press`, `move`, …,
   `release`. Not covered: `CDateTimeEditor`, `CPhotoViewer`, `CRouterBRouterTilesSelectArea`.
-- **`IPlot` sets no `objectName`**: a code-built plot is addressed positionally
-  (`framePlot/CPlotProfile#0`).
+- **Plot names**: the track details' graphs are `plotGraph1` to `plotGraph3`, the map's profile is
+  `plotTrackProfile`.
 - **A key press no handler took is `keypress`**, held until the next frame: a matched `Shortcut`
   arrives after its key press. Editing ended by focus loss is `endedit`.
 - **A left or middle click no handler took is `mouseclick`** (`mousedclick` for a double click) at a
