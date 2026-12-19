@@ -46,6 +46,11 @@
 #include "print/CTrkPrintDialog.h"
 // KKA end
 
+/** Height of the history window when it opens first; its width follows the entries */
+static constexpr qint32 kHeightHistory = 300;
+static constexpr qint32 kMaxScenarioChars = 24;
+static constexpr QLatin1StringView kScenarioMark{" *"};
+
 static void showToolWindow(QWidget* window) {
   window->show();
   window->raise();

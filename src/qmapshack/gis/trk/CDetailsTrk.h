@@ -79,7 +79,7 @@ class CDetailsTrk : public QWidget, public INotifyTrk, private Ui::IDetailsTrk {
   void slotFitData();
   // KKA end
 
- void slotShowHistory();
+  void slotShowHistory();
   void slotArrange();
   void slotSelectScenario(int idx);
   void slotSaveScenario();
