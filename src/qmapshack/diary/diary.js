@@ -15,6 +15,12 @@ const tiles = { maps: new Map(), fresh: new Map() };
 let contents = [];
 // the keys of the items in the lists being drawn, also of those not shown yet
 let listed = [];
+// the margins of the page in CSS pixels from the edges of the window, see setMargins()
+const kDefaultMargin = 20;
+const margins = { left: kDefaultMargin, right: kDefaultMargin };
+const kMarginStep = 10;
+// the text keeps this width while a margin is dragged
+const kMinTextWidth = 200;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -165,25 +171,55 @@ function profileY(eles, height) {
   return (ele) => height - 2 - (ele - min) / range * (height - 5);
 }
 
-/** @param ranges  the parts of the area with the color of an activity */
-function profile(trk, height, mark, ranges = []) {
+// [px] the line of the activities on the x axis, kActivityLineHeight in CPlotRenderer.cpp
+const kActivityLine = 6;
+
+/** The colour of an activity on screen or on paper */
+const activityStyle = (property, screen, paper) => ` style="${property}:${esc(isPrinting ? paper : screen)}"`;
+
+/** @param ranges  the activities along the track, see CDiaryData::activityRanges()
+    @param isLine  the activities as a line on the x axis, else each fills its part of the area */
+function profile(trk, height, mark, ranges = [], isLine = false) {
   const eles = trk.profile;
   const last = eles.length - 1;
   const y = profileY(eles, height);
   const x = (i) => (i / last * 100).toFixed(1);
+  // between two elevations
+  const eleAt = (i) => eles[Math.floor(i)] + (i % 1) * (eles[Math.ceil(i)] - eles[Math.floor(i)]);
   const point = (i, ele) => `${x(i)} ${y(ele).toFixed(1)}`;
   const line = eles.map((ele, i) => point(i, ele));
-  // between two elevations
-  const at = (i) => point(i, eles[Math.floor(i)] + (i % 1) * (eles[Math.ceil(i)] - eles[Math.floor(i)]));
-  const areas = (ranges.length ? ranges : [[0, 1, '', '']]).map(([from, to, color, name]) => {
-    const [a, b] = [from, to].map((part) => Math.min(Math.max(part, 0), 1) * last);
-    const top = [at(a), ...line.slice(Math.floor(a) + 1, Math.ceil(b)), at(b)];
-    return `<path class="area${color ? ' act' : ''}"${color ? ` style="fill:${esc(color)}"` : ''} d="M${x(a)} ${height}L${
-      top.join('L')}L${x(b)} ${height}Z">${name ? `<title>${esc(name)}</title>` : ''}</path>`;
+  const span = ({ from, to }) => [from, to].map((part) => Math.min(Math.max(part, 0), 1) * last);
+  const area = (a, b, kind = '', style = '', name = '') => {
+    const top = [point(a, eleAt(a)), ...line.slice(Math.floor(a) + 1, Math.ceil(b)), point(b, eleAt(b))];
+    return `<path class="area${kind}"${style} d="M${x(a)} ${height}L${top.join('L')}L${x(b)} ${height}Z">${
+      name ? `<title>${esc(name)}</title>` : ''}</path>`;
+  };
+  const areas = isLine || !ranges.length ? [area(0, last)] : ranges.map((range) => {
+    const [a, b] = span(range);
+    return range.fill ? area(a, b, '', activityStyle('fill', range.fill, range.paperFill), range.name)
+      : area(a, b, ' noActivity', '', range.name);
+  });
+  // a band along the x axis and, where an activity starts, a line up to the profile
+  const lines = !isLine ? [] : ranges.filter((range) => range.line).map((range) => {
+    const [a, b] = span(range);
+    const start = a > 0 ? `<path class="start"${activityStyle('stroke', range.line, range.paperLine)} d="M${x(a)} ${height}V${y(eleAt(a)).toFixed(1)}"/>` : '';
+    return `<rect${activityStyle('fill', range.line, range.paperLine)} x="${x(a)}" y="${height - kActivityLine}" width="${(x(b) - x(a)).toFixed(1)}" height="${
+      kActivityLine}"><title>${esc(range.name)}</title></rect>${start}`;
   });
   return `<svg class="profile" viewBox="0 0 100 ${height}" preserveAspectRatio="none" style="height:${height}px">` +
-    `${areas.join('')}<path class="line" d="M${line.join('L')}"/>` +
+    `${areas.join('')}<path class="line" d="M${line.join('L')}"/>${lines.join('')}` +
     (mark === undefined ? '</svg>' : `<path class="mark" d="M${mark * 100} 0V${height}"/></svg>`);
+}
+
+/** The icons of the activities above their line, each in the middle of its part; diary.css hides one too wide for it
+    @param top  [px] of the profile */
+function activityIcons(ranges, top, height) {
+  return ranges.filter((range) => range.icon).map((range) => {
+    const left = Math.min(Math.max(range.from, 0), 1) * 100;
+    const width = Math.min(Math.max(range.to, 0), 1) * 100 - left;
+    return `<div class="actIcon" style="left:${left}%;width:${width}%;top:${top + height - kActivityLine - 1}px">` +
+      `${icon(range.icon, range.name)}</div>`;
+  }).join('');
 }
 
 /** A waypoint at the track has its own entry, a described track point has not */
@@ -226,7 +262,11 @@ function stopProfile(trk) {
       html += `<div title="${name}" style="left:${x}%;top:${stop.wpt ? row * rowHeight : symbolTop}px">${stopLabel(stop)}</div>`;
     }
   }
-  return `<div class="stops" style="padding-top:${top}px">${profile(trk, height, undefined, trk.ranges)}${html}</div>`;
+  const isNone = parts.has('tracks.profile.none');
+  const isLine = !isNone && parts.has('tracks.profile.line');
+  const ranges = isNone ? [] : trk.ranges;
+  return `<div class="stops" style="padding-top:${top}px">${profile(trk, height, undefined, ranges, isLine)}${
+    isLine ? activityIcons(ranges, top, height) : ''}${html}</div>`;
 }
 
 /** Changes with the line or the stops of an item */
@@ -290,13 +330,24 @@ function refreshTiles() {
   tiles.fresh.clear();
 }
 
-/** Called by CDiaryView: shows complete lists and the icons for paper, see also @media print in diary.css */
+/** Called by CDiaryView: shows complete lists, the icons and the layout for paper, see .paper in diary.css */
 function setPrinting(on) {
   isPrinting = on;
+  document.documentElement.classList.toggle('paper', on);
+  document.documentElement.classList.remove('pageless');
+  document.body.style.width = '';
   if (data) {
     data.icons = on ? { ...data.screenIcons, ...data.paperIcons } : data.screenIcons;
     draw();
   }
+}
+
+/** Called by CDiaryView while printing: the height of the page laid out @p width CSS pixels wide, for a PDF without
+    page breaks */
+function layoutPageless(width) {
+  document.documentElement.classList.add('pageless');
+  document.body.style.width = `${width}px`;
+  return Math.ceil(document.body.getBoundingClientRect().height);
 }
 
 /** What only a geocache has */
@@ -451,7 +502,7 @@ function draw() {
   }
   const y = window.scrollY;
   const active = document.activeElement;
-  const focused = ['data-key', 'data-group', 'href'].filter((name) => active?.hasAttribute(name))
+  const focused = ['data-key', 'data-group', 'data-margin', 'href'].filter((name) => active?.hasAttribute(name))
     .map((name) => `[${name}="${CSS.escape(active.getAttribute(name))}"]`)[0];
   // a waypoint can be in the tables of several tracks
   const index = focused ? [...document.querySelectorAll(focused)].indexOf(active) : 0;
@@ -465,6 +516,11 @@ function draw() {
     texts(data, true)}${sums}${acts}`;
   const lists = ['tracks', 'waypoints', 'routes', 'areas'].map(section).join('');
   document.body.innerHTML = head + (lists || (ui.filter ? `<p>${esc(data.tr.noMatch)}</p>` : ''));
+  document.body.prepend(ruler);
+  for (const stop of ruler.children) {
+    stop.title = data.tr.margins[stop.dataset.margin];
+    stop.setAttribute('aria-label', stop.title);
+  }
   for (const element of document.querySelectorAll('[data-content]')) {
     element.replaceWith(contents[element.dataset.content]);
   }
@@ -509,6 +565,82 @@ document.addEventListener('scroll', () => {
     style.minHeight = `${Math.min(parseFloat(style.minHeight), window.scrollY + window.innerHeight)}px`;
   }
 });
+
+/** Shows the margins as set; resets them if they leave no room for the text, as a stop would be outside the window or
+    behind the other one */
+function applyMargins() {
+  const width = document.documentElement.clientWidth;
+  // a hidden page may not have its width yet
+  if (document.visibilityState === 'visible' && width > 0 && margins.left + margins.right >= width) {
+    margins.left = kDefaultMargin;
+    margins.right = kDefaultMargin;
+    reportMargins();
+  }
+  for (const side of ['left', 'right']) {
+    document.documentElement.style.setProperty(`--margin-${side}`, `${margins[side]}px`);
+    ruler.querySelector(`[data-margin=${side}]`).setAttribute('aria-valuenow', margins[side]);
+  }
+}
+
+/** Moves a margin stop to a value in CSS pixels, in steps */
+function moveMargin(side, value) {
+  const other = side === 'left' ? 'right' : 'left';
+  const max = Math.max(0, document.documentElement.clientWidth - kMinTextWidth - margins[other]);
+  margins[side] = Math.min(max, Math.max(0, Math.round(value / kMarginStep) * kMarginStep));
+  applyMargins();
+}
+
+// CDiaryView stores the margins
+const reportMargins = () => console.info(`margins:${margins.left},${margins.right}`);
+
+/** The ruler above the page, with a stop for each margin like a typewriter */
+const ruler = document.createElement('div');
+ruler.className = 'ruler';
+for (const side of ['left', 'right']) {
+  const stop = document.createElement('div');
+  stop.className = 'marginStop';
+  stop.dataset.margin = side;
+  stop.tabIndex = 0;
+  stop.setAttribute('role', 'slider');
+  stop.setAttribute('aria-valuemin', 0);
+  ruler.append(stop);
+}
+// the position of a stop from the edge of the window
+const fromEdge = (side, x) => (side === 'left' ? x : ruler.clientWidth - x);
+ruler.addEventListener('pointerdown', (event) => {
+  const stop = event.target.closest('[data-margin]');
+  if (stop && event.button === 0) {
+    stop.setPointerCapture(event.pointerId);
+    stop.focus();
+    event.preventDefault();
+  }
+});
+ruler.addEventListener('pointermove', (event) => {
+  const stop = event.target.closest('[data-margin]');
+  if (stop?.hasPointerCapture(event.pointerId)) {
+    moveMargin(stop.dataset.margin, fromEdge(stop.dataset.margin, event.clientX));
+  }
+});
+ruler.addEventListener('lostpointercapture', reportMargins);
+ruler.addEventListener('keydown', (event) => {
+  const side = event.target.dataset.margin;
+  const step = { ArrowLeft: -kMarginStep, ArrowRight: kMarginStep }[event.key];
+  if (side && step) {
+    moveMargin(side, margins[side] + (side === 'left' ? step : -step));
+    reportMargins();
+    event.preventDefault();
+  }
+});
+window.addEventListener('resize', applyMargins);
+document.addEventListener('visibilitychange', applyMargins);
+applyMargins();
+
+/** Called by CDiaryView */
+function setMargins(left, right) {
+  margins.left = left;
+  margins.right = right;
+  applyMargins();
+}
 
 /** Called by CDiaryView */
 function setFilter(text) {

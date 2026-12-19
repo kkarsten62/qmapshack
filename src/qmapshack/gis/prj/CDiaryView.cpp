@@ -25,16 +25,24 @@
 #include <QWebEngineSettings>
 #include <QtWidgets>
 
+#include "helpers/CSettings.h"
+#include "plot/CPlotRenderer.h"
 #include "svgticon/CSvgtIconEngine.h"
 #include "theme/CUiTheme.h"
 
 namespace {
 constexpr qint32 kTilesDelayMs = 100;
 constexpr qint32 kImagesDelayMs = 50;
+constexpr qreal kCssPixelsPerMm = 96 / 25.4;
+// [mm] below the page without page breaks: rounding must not start a second page
+constexpr qreal kPagelessSlackMm = 2;
 
 constexpr char kPage[] = "qrc:/diary/diary.html";
 // starts the console message with the state of the items, see draw() in diary.js
 constexpr char kExpanded[] = "expanded:";
+// starts the console message with the margins moved by the user: "<left>,<right>" in CSS pixels
+constexpr char kMargins[] = "margins:";
+constexpr char kKeyMargins[] = "ProjectDetails/margins";
 
 /** @brief Loads nothing but the diary and hands over every clicked link */
 class CDiaryPage : public QWebEnginePage {
@@ -55,6 +63,9 @@ class CDiaryPage : public QWebEnginePage {
                                 const QString& source) override {
     if (message.startsWith(kExpanded)) {
       emit view->sigExpanded(Qt::CheckState(QStringView(message).mid(qstrlen(kExpanded)).toInt()));
+    } else if (message.startsWith(kMargins)) {
+      SETTINGS;
+      cfg.setValue(kKeyMargins, message.mid(qstrlen(kMargins)));
     } else {
       QWebEnginePage::javaScriptConsoleMessage(level, message, line, source);
     }
@@ -76,6 +87,7 @@ CDiaryView::CDiaryView(QWidget* parent) : QWebEngineView(parent), profile(new QW
     // false after each clicked link, as the page does not follow it
     if (ok) {
       isLoaded = true;
+      sendMargins();
       setParts(parts);
       sendData();
       slotSetFilter(filter);
@@ -128,6 +140,11 @@ void CDiaryView::setData(QJsonObject data) {
   const QPalette& pal = palette();
   const QColor& text = pal.color(QPalette::Text);
   const QColor& base = pal.color(QPalette::Base);
+  // the profile of a track as the first series of its graphs, on paper as in the light theme
+  QPalette paper;
+  paper.setColor(QPalette::Base, Qt::white);
+  const QColor& graph = CPlotRenderer::seriesColor(0, pal);
+  const QColor& paperGraph = CPlotRenderer::seriesColor(0, paper);
 
   data["dark"] = CUiTheme::isDark();
   data["fontSize"] = QFontInfo(font()).pixelSize();
@@ -140,7 +157,11 @@ void CDiaryView::setData(QJsonObject data) {
                                {"highlight", pal.color(QPalette::Highlight).name()},
                                {"ink", CSvgtIconEngine::roleColor(CSvgtIconEngine::Role::Ink).name()},
                                {"error", CUiTheme::foreground(CUiTheme::Role::eError).name()},
-                               {"errorBack", CUiTheme::background(CUiTheme::Role::eError).name()}};
+                               {"errorBack", CUiTheme::background(CUiTheme::Role::eError).name()},
+                               {"graph", graph.name()},
+                               {"graphFill", CPlotRenderer::fillColor(graph, pal).name()},
+                               {"paperGraph", paperGraph.name()},
+                               {"paperGraphFill", CPlotRenderer::fillColor(paperGraph, paper).name()}};
   page()->setBackgroundColor(base);
 
   script = "setData(" + QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact)) + ");";
@@ -154,6 +175,19 @@ void CDiaryView::sendData() {
   } else if (isLoaded && !script.isEmpty()) {
     page()->runJavaScript(script);
     timerTiles.start();
+  }
+}
+
+void CDiaryView::sendMargins() {
+  SETTINGS;
+  const QStringList& values = cfg.value(kKeyMargins).toString().split(',');
+  bool okLeft = false;
+  bool okRight = false;
+  const qint32 left = values.value(0).toInt(&okLeft);
+  const qint32 right = values.value(1).toInt(&okRight);
+  // else the page keeps its default
+  if (okLeft && okRight) {
+    call("setMargins", {left, right});
   }
 }
 
@@ -201,15 +235,17 @@ void CDiaryView::stopPrinting() {
   timerTiles.start();
 }
 
-void CDiaryView::printPage(const QSharedPointer<QPrinter>& printer) {
-  auto onImages = [this, printer](const QVariant& ready) {
+void CDiaryView::printPage(const QSharedPointer<QPrinter>& printer, bool isPageless) {
+  auto onImages = [this, printer, isPageless](const QVariant& ready) {
     if (!isPrinting) {
       return;
     }
     if (!ready.isValid()) {
       finishPrinting(false);
     } else if (!ready.toBool()) {
-      QTimer::singleShot(kImagesDelayMs, this, [this, printer]() { printPage(printer); });
+      QTimer::singleShot(kImagesDelayMs, this, [this, printer, isPageless]() { printPage(printer, isPageless); });
+    } else if (isPageless) {
+      printPageless(printer);
     } else if (printer->outputFormat() == QPrinter::PdfFormat) {
       page()->printToPdf(printer->outputFileName(), printer->pageLayout(), printer->pageRanges());
     } else {
@@ -218,6 +254,27 @@ void CDiaryView::printPage(const QSharedPointer<QPrinter>& printer) {
     }
   };
   page()->runJavaScript("[...document.images].every((image) => image.complete);", onImages);
+}
+
+void CDiaryView::printPageless(const QSharedPointer<QPrinter>& printer) {
+  const QPageLayout& printerLayout = printer->pageLayout();
+  const QMarginsF& margins = printerLayout.margins(QPageLayout::Millimeter);
+  const qreal widthMm = printerLayout.paintRect(QPageLayout::Millimeter).width();
+  const QString& script = QString("layoutPageless(%1);").arg(widthMm * kCssPixelsPerMm, 0, 'f', 3);
+  page()->runJavaScript(script, [this, printer, margins, widthMm](const QVariant& height) {
+    if (!isPrinting) {
+      return;
+    }
+    if (!height.isValid()) {
+      finishPrinting(false);
+      return;
+    }
+    const QSizeF size(widthMm + margins.left() + margins.right(),
+                      height.toDouble() / kCssPixelsPerMm + margins.top() + margins.bottom() + kPagelessSlackMm);
+    const QPageLayout layout(QPageSize(size, QPageSize::Millimeter, QString(), QPageSize::ExactMatch),
+                             QPageLayout::Portrait, margins, QPageLayout::Millimeter);
+    page()->printToPdf(printer->outputFileName(), layout);
+  });
 }
 
 void CDiaryView::finishPrinting(bool ok) {
@@ -229,7 +286,8 @@ void CDiaryView::slotSetTile(const QString& key, const QJsonObject& tile) { call
 
 void CDiaryView::showEvent(QShowEvent* event) {
   QWebEngineView::showEvent(event);
-  // the maps may have changed meanwhile
+  // the maps and the margins may have changed meanwhile
+  sendMargins();
   refreshTiles();
 }
 
