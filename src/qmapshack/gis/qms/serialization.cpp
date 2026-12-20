@@ -33,7 +33,8 @@
 // #define VER_TRK quint8(9) //The official trk version
 // #define VER_TRK quint8(100) // FitData version 1 based on old FIT API
 // #define VER_TRK quint8(101) // FitData version 2 based on new FIT API from May 2025
-#define VER_TRK quint8(102) // 2026-12-11 New TrkLimits introduced by official release
+// 2026-12-11 introduced by main release, for graphLimits, colorLimits, scenarioId
+#define VER_TRK quint8(102)
 // KKA end
 
 #define VER_WPT quint8(4)
@@ -692,7 +693,8 @@ QDataStream& CGisItemTrk::operator<<(QDataStream& stream) {
   trk.segs.clear();
   in >> trk.segs;
 
-  if (version >= 102) {
+  // KKA start
+  if (version >= 102) { // KKA was 7
     // replaces the three records for older versions
     graphLimits.read(in);
   } else {
@@ -702,15 +704,16 @@ QDataStream& CGisItemTrk::operator<<(QDataStream& stream) {
   graphLimits.merge(CKnownExtension::internalSpeedTime, CKnownExtension::internalSpeedDist);
   // the default of older versions
   graphLimits.dropAutoMode();
-  if (version >= 102) {
+  if (version >= 102) { // KKA was 8
     // replaces the record for older versions
     colorLimits.read(in);
   } else {
     colorLimits.dropUnusedRanges();
   }
   scenarioId.clear();
-  if (version > 10) {
+  if (version >= 102) { // KKA was 10
     in >> scenarioId;
+  // KKA end
   }
 
   /* [Issue #408] Export of a database is broken
