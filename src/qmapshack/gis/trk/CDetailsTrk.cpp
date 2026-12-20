@@ -111,10 +111,15 @@ static QString percentage(qreal value, qreal total) {
 }
 
 static QString extensionText(const CTrackData::trkpt_t& pt, const QString& key) {
+  const CKnownExtension& ext = CKnownExtension::get(key);
+  // a value derived by QMapShack is a member of the point, not an extension
+  if (ext.known && ext.derivedQMS) {
+    const qreal val = ext.valueFunc(pt);
+    return val == NOFLOAT ? "" : withUnit(QString::number(val * ext.factor, 'f', 0), ext.unit);
+  }
   if (!pt.extensions.contains(key)) {
     return "";
   }
-  const CKnownExtension& ext = CKnownExtension::get(key);
   return ext.known ? withUnit(QString::number(ext.valueFunc(pt) * ext.factor, 'f', 1), ext.unit)
                    : pt.extensions[key].toString().simplified();
 }
@@ -620,6 +625,7 @@ QWidget* CDetailsTrk::widgetOf(CTrkScenario::Part part) const {
     case CTrkScenario::Part::eSummary:
     case CTrkScenario::Part::eActivities:
     case CTrkScenario::Part::eComment:
+    case CTrkScenario::Part::eSummaryComment:
     case CTrkScenario::Part::eSurface:
       return infoPanel->widget(part);
     case CTrkScenario::Part::ePointInfo:
@@ -645,6 +651,13 @@ CDetailsTrk::graph_t& CDetailsTrk::findOrCreateGraph(qint32 id) {
   graph.widget->setObjectName(name);
   graph.widget->setStyle(CPlotStyle::normal(CMainWindow::self().getMapFont()));
   connect(graph.widget, &CPlotWidget::sigViewChanged, this, [this, &graph]() { linkXView(graph); });
+  // the values at the focus in a box only while the mouse is over one of the graphs
+  graph.widget->setValueBoxShown(false);
+  connect(graph.widget, &CPlotWidget::sigMouseInside, this, [this](bool inside) {
+    for (const auto& [id, other] : graphs) {
+      other.widget->setValueBoxShown(inside);
+    }
+  });
 
   graph.controller = new CPlotController(trk, graph.widget, "CDetailsTrk_" + name, graph.widget);
   graph.controller->setClickMode(CPlotController::ClickMode::eRange);

@@ -23,8 +23,10 @@
 #include <QPaintDevice>
 #include <QPainter>
 #include <QPalette>
+#include <algorithm>
 #include <iterator>
 #include <limits>
+#include <numeric>
 
 #include "theme/CUiTheme.h"
 
@@ -66,7 +68,7 @@ constexpr qreal kActivityChipPad = 2;    /**< [px] around the icon */
 constexpr qreal kActivityChipOpacity = 0.85;
 constexpr qreal kNoActivityFill = 0.14; /**< opacity of the fill in a part without activity */
 constexpr qreal kGridShare = 0.28;      /**< share of the text colour in the grid, the rest background */
-constexpr color_pair_t kSelectionFill = {0xff006400, 0xff2e8b57};
+constexpr color_pair_t kSelectionFill = {0x80006400, 0x802e8b57};
 constexpr color_pair_t kSelectionLine = {0xff00ff00, 0xff7cfc00};
 constexpr color_pair_t kFocus = {0xffff0000, 0xffff5050};
 
@@ -213,7 +215,8 @@ QRectF CPlotRenderer::layout(const QRect& rect, const QPaintDevice* device) {
   return graphArea;
 }
 
-void CPlotRenderer::render(QPainter& p, const QRect& rect, const QPalette& palette, bool highlight, bool withFocus) {
+void CPlotRenderer::render(QPainter& p, const QRect& rect, const QPalette& palette, bool highlight,
+                           bool withSelectionAndFocus) {
   p.save();
   p.setRenderHint(QPainter::Antialiasing, true);
   p.setRenderHint(QPainter::TextAntialiasing, true);
@@ -244,10 +247,7 @@ void CPlotRenderer::render(QPainter& p, const QRect& rect, const QPalette& palet
 
   const QFontMetrics fm = fontMetrics(style.font, paintDevice);
   drawMarkers(p, palette, rect);
-  // the selection covers the first series and its fill, the other lines stay on top
-  drawSeries(p, palette, true);
-  drawSelection(p, palette);
-  drawSeries(p, palette, false);
+  drawSeries(p, palette);
   drawAxisLabels(p, palette, rect, fm);
   drawScales(p, palette, fm);
   drawGrid(p, palette);
@@ -261,12 +261,13 @@ void CPlotRenderer::render(QPainter& p, const QRect& rect, const QPalette& palet
   drawLegend(p, palette, rect, fm);
   drawMarkerLabels(p, palette);
   p.restore();
-  if (withFocus) {
-    renderFocus(p, rect, palette, highlight);
+  if (withSelectionAndFocus) {
+    renderSelectionAndFocus(p, rect, palette, highlight);
   }
 }
 
-void CPlotRenderer::renderFocus(QPainter& p, const QRect& rect, const QPalette& palette, bool highlight) const {
+void CPlotRenderer::renderSelectionAndFocus(QPainter& p, const QRect& rect, const QPalette& palette,
+                                            bool highlight) const {
   if (!hasData() || !graphArea.isValid()) {
     return;
   }
@@ -277,6 +278,7 @@ void CPlotRenderer::renderFocus(QPainter& p, const QRect& rect, const QPalette& 
   p.setRenderHint(QPainter::Antialiasing, true);
   p.setRenderHint(QPainter::TextAntialiasing, true);
   p.setFont(style.font);
+  drawSelection(p, palette);
   drawFocus(p, palette);
   drawFocusLabel(p, palette, rect);
   drawFocusValues(p, palette, rect);
@@ -396,13 +398,12 @@ qint32 CPlotRenderer::markerBarHeight(const QRect& rect) const {
   return rect.height() > kMarkerBarMinHeight ? kMarkerBarLarge : kMarkerBarSmall;
 }
 
-void CPlotRenderer::drawSeries(QPainter& p, const QPalette& palette, bool primary) const {
+void CPlotRenderer::drawSeries(QPainter& p, const QPalette& palette) const {
   p.save();
   p.setClipRect(graphArea);
 
   const QList<CPlotData::series_t>& series = data.series();
-  const qsizetype end = primary ? qMin(series.size(), qsizetype(1)) : series.size();
-  for (qsizetype idx = primary ? 0 : 1; idx < end; idx++) {
+  for (qsizetype idx = 0; idx < series.size(); idx++) {
     const CPlotData::series_t& item = series[idx];
     const CPlotAxis& axisYItem = axisY(item.side);
     if (!axisYItem.isValid()) {
@@ -855,6 +856,15 @@ QList<const CPlotData::xrange_t*> CPlotRenderer::legendActivities() const {
   return activities;
 }
 
+QList<qsizetype> CPlotRenderer::seriesInListOrder() const {
+  const QList<CPlotData::series_t>& series = data.series();
+  QList<qsizetype> order(series.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::stable_sort(order.begin(), order.end(),
+                   [&series](qsizetype i1, qsizetype i2) { return series[i1].listPos < series[i2].listPos; });
+  return order;
+}
+
 bool CPlotRenderer::hasLegend() const {
   return style.showLegend && (data.series().size() >= 2 || !legendActivities().isEmpty());
 }
@@ -878,7 +888,9 @@ void CPlotRenderer::drawLegend(QPainter& p, const QPalette& palette, const QRect
     p.drawText(QPointF(x + (kSwatchWidth + 4), y), text);
     x += (kSwatchWidth + 4) + fm.horizontalAdvance(text) + 2 * fm.horizontalAdvance('X');
   };
-  for (qsizetype idx = 0; idx < seriesCount; idx++) {
+  const QList<qsizetype>& order = seriesInListOrder();
+  for (qsizetype n = 0; n < seriesCount; n++) {
+    const qsizetype idx = order[n];
     const CPlotData::series_t& item = series[idx];
     p.setPen(QPen(colorOf(idx, palette), style.lineWidth));
     p.drawLine(QPointF(x, y - h / 2), QPointF(x + kSwatchWidth, y - h / 2));
@@ -924,7 +936,8 @@ void CPlotRenderer::drawFocusValues(QPainter& p, const QPalette& palette, const 
   p.setBrush(pick(kFocus, palette));
   QLocale plain;
   plain.setNumberOptions(QLocale::OmitGroupSeparator);
-  for (qsizetype idx = 0; idx < data.series().size(); idx++) {
+  const QList<qsizetype>& order = seriesInListOrder();
+  for (const qsizetype idx : order) {
     const CPlotData::series_t& item = data.series()[idx];
     const qreal y = data.focusValue(idx);
     if (y == NOFLOAT) {
@@ -940,7 +953,7 @@ void CPlotRenderer::drawFocusValues(QPainter& p, const QPalette& palette, const 
       p.drawEllipse(QPointF(px, py), kFocusDotRadius, kFocusDotRadius);
     }
   }
-  if (lines.isEmpty()) {
+  if (lines.isEmpty() || !isValueBoxShown) {
     p.restore();
     return;
   }

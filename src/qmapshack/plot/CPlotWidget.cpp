@@ -121,7 +121,9 @@ void CPlotWidget::setSelection(qreal x1, qreal x2) {
   }
   data.selectionX1 = x1;
   data.selectionX2 = x2;
-  rebuild();
+  // drawn over the cached graph
+  renderer.setSelection(x1, x2);
+  update();
 }
 
 void CPlotWidget::setYRange(CPlotData::YSide side, const CPlotData::extent_t& range) {
@@ -135,6 +137,11 @@ void CPlotWidget::setHighlight(bool yes) {
   }
   highlight = yes;
   needsRedraw = true;
+  update();
+}
+
+void CPlotWidget::setValueBoxShown(bool yes) {
+  renderer.setValueBoxShown(yes);
   update();
 }
 
@@ -191,7 +198,7 @@ void CPlotWidget::paintEvent(QPaintEvent* /*e*/) {
 
   QPainter p(this);
   p.drawImage(0, 0, buffer);
-  renderer.renderFocus(p, rect(), palette(), highlight || mouseInside);
+  renderer.renderSelectionAndFocus(p, rect(), palette(), highlight || mouseInside);
   if (overlay) {
     overlay(p);
   }

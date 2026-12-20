@@ -3898,9 +3898,8 @@ Se pueden modificar ambos parámetros para personalizar el comportamiento. Para 
         <translation>Guardar</translation>
     </message>
     <message>
-        <location filename="../gis/CGisListWks.cpp" line="117"/>
         <source>Edit..</source>
-        <translation type="unfinished">Editar...</translation>
+        <translation type="vanished">Editar...</translation>
     </message>
     <message>
         <location filename="../gis/CGisListWks.cpp" line="155"/>
@@ -4003,6 +4002,36 @@ Se pueden modificar ambos parámetros para personalizar el comportamiento. Para 
         <location filename="../gis/CGisListWks.cpp" line="245"/>
         <source>Change Icon...</source>
         <translation type="unfinished">Cambiar icono...</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="473"/>
+        <source>Workspace: Project</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="475"/>
+        <source>Workspace: Item</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="477"/>
+        <source>Workspace: Track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="479"/>
+        <source>Workspace: Waypoint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="481"/>
+        <source>Workspace: Route</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="483"/>
+        <source>Workspace: Area</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../gis/CGisListWks.cpp" line="1073"/>
@@ -4746,6 +4775,54 @@ línea %2, columna %3.
         <source>Speed over Time*</source>
         <comment>extLongName</comment>
         <translation>Velocidad por Tiempo*</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="206"/>
+        <source>Ascent/h</source>
+        <comment>extShortName</comment>
+        <translation>Ascenso/h</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="206"/>
+        <source>Ascent per Hour*</source>
+        <comment>extLongName</comment>
+        <translation>Ascenso por Hora*</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="211"/>
+        <source>Descent/h</source>
+        <comment>extShortName</comment>
+        <translation>Descenso/h</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="211"/>
+        <source>Descent per Hour*</source>
+        <comment>extLongName</comment>
+        <translation>Descenso por Hora*</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="216"/>
+        <source>Ascent/h (sect.)</source>
+        <comment>extShortName</comment>
+        <translation>Ascenso/h (secc.)</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="216"/>
+        <source>Ascent per Hour, Sections*</source>
+        <comment>extLongName</comment>
+        <translation>Ascenso por Hora, Secciones*</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="221"/>
+        <source>Descent/h (sect.)</source>
+        <comment>extShortName</comment>
+        <translation>Descenso/h (secc.)</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CKnownExtension.cpp" line="221"/>
+        <source>Descent per Hour, Sections*</source>
+        <comment>extLongName</comment>
+        <translation>Descenso por Hora, Secciones*</translation>
     </message>
     <message>
         <location filename="../gis/trk/CKnownExtension.cpp" line="197"/>
@@ -9895,6 +9972,11 @@ Cancelado a petición del usuario.
         <source>The shortcut &apos;%1&apos; is already assigned to &apos;%2&apos;. Do you want to reassign it to &apos;%3&apos;?</source>
         <translation type="unfinished">El atajo de teclado &apos;%1&apos; ya está asignado a &apos;%2&apos;. ¿Quieres reasignarlo a &apos;%3&apos;?</translation>
     </message>
+    <message>
+        <location filename="../helpers/CShortcutSetupDialog.cpp" line="162"/>
+        <source>%1 (%2)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CSingleInstanceProxy</name>
@@ -10977,6 +11059,11 @@ línea %2, columna %3.
         <location filename="../gis/trk/CTrkArrangeDialog.cpp" line="188"/>
         <source>Comment</source>
         <translation>Comentario</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTrkArrangeDialog.cpp" line="185"/>
+        <source>Summary and comment</source>
+        <translation>Resumen y comentario</translation>
     </message>
     <message>
         <location filename="../gis/trk/CTrkArrangeDialog.cpp" line="190"/>
@@ -21577,6 +21664,11 @@ Si se introduce la &apos;palabra&apos; entre apostrofes se busca una coincidenci
         <location filename="../helpers/IShortcutSetupDialog.ui" line="20"/>
         <source>Filter actions...</source>
         <translation type="unfinished">Filtrar acciones...</translation>
+    </message>
+    <message>
+        <location filename="../helpers/IShortcutSetupDialog.ui" line="40"/>
+        <source>Category</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../helpers/IShortcutSetupDialog.ui" line="40"/>
