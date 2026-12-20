@@ -1,4 +1,5 @@
 V1.XX.X
+[QMS-1166] Allow configuring custom keyboard shortcuts (part 2)
 [QMS-1435] Fix: Uncaught ReferenceError: visibleTiles is not defined when opening a project's details
 [QMS-1436] Fix: Track graphs and range info go wrong around hidden points, value gaps and limits
 [QMS-1439] Track graphs: limits belong to the value; graphs and style: mode as combobox
@@ -14,6 +15,9 @@ V1.XX.X
 [QMS-1491] Documentation images: frames in yellow and blue, around several widgets
 [QMS-1494] Help in a window of its own instead of a dock widget
 [QMS-1496] Project details: smaller improvements
+[QMS-1498] Track details: smaller fixes and improvements
+[QMS-1501] Tracks: ascent and descent per hour as derived values
+[QMS-1502] Fix: BRouter tile selection: tiles have incorrect pattern
 
 V1.23.0
 [QMS-1339] Documentation: English and German complete text revision
