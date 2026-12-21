@@ -30,7 +30,7 @@
 #include "helpers/CValue.h"
 
 // KKA start
-// #define VER_TRK quint8(9) //The official trk version
+// #define VER_TRK quint8(11) // The official trk version
 // #define VER_TRK quint8(100) // FitData version 1 based on old FIT API
 // #define VER_TRK quint8(101) // FitData version 2 based on new FIT API from May 2025
 // 2026-12-11 introduced by main release, for graphLimits, colorLimits, scenarioId
@@ -694,7 +694,7 @@ QDataStream& CGisItemTrk::operator<<(QDataStream& stream) {
   in >> trk.segs;
 
   // KKA start
-  if (version >= 102) { // KKA was 7
+  if (version >= 102) { // KKA was >7
     // replaces the three records for older versions
     graphLimits.read(in);
   } else {
@@ -704,14 +704,14 @@ QDataStream& CGisItemTrk::operator<<(QDataStream& stream) {
   graphLimits.merge(CKnownExtension::internalSpeedTime, CKnownExtension::internalSpeedDist);
   // the default of older versions
   graphLimits.dropAutoMode();
-  if (version >= 102) { // KKA was 8
+  if (version >= 102) { // KKA was >8
     // replaces the record for older versions
     colorLimits.read(in);
   } else {
     colorLimits.dropUnusedRanges();
   }
   scenarioId.clear();
-  if (version >= 102) { // KKA was 10
+  if (version >= 102) { // KKA was >10
     in >> scenarioId;
   // KKA end
   }

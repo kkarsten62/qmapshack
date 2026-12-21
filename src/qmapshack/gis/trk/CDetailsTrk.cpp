@@ -191,6 +191,12 @@ CDetailsTrk::CDetailsTrk(CGisItemTrk& trk) : INotifyTrk(CGisItemTrk::eVisualDeta
   connect(toolActivity, &QToolButton::clicked, this, &CDetailsTrk::slotSetActivities);
   connect(toolSetEnergyCycling, &QToolButton::clicked, this, &CDetailsTrk::slotSetEnergyCycling);
 
+  // KKA start
+  // connect(toolHeartRateZones, &QPushButton::clicked, this, &CDetailsTrk::slotHeartRateZones);
+  // connect(toolFitData, &QPushButton::clicked, this, &CDetailsTrk::slotFitData);
+  // connect(toolTrkPrint, &QPushButton::clicked, this, &CDetailsTrk::slotTrkPrint);
+  // KKA end
+
   connect(lineName, &QLineEdit::textEdited, this, &CDetailsTrk::slotNameChanged);
   connect(lineName, &QLineEdit::editingFinished, this, &CDetailsTrk::slotNameChangeFinished);
 
@@ -285,46 +291,44 @@ void CDetailsTrk::updateData() {
   toolSetEnergyCycling->setToolTip(tooltip);
 
   // KKA start
-/*
   tooltip = tr("Show heart rate data from track in various Heart Rate Zones");
   if (!trk.getExistingDataSources().contains("gpxtpx:TrackPointExtension|gpxtpx:hr"))
   {
-    toolHeartRateZones->setEnabled(false);
+    // toolHeartRateZones->setEnabled(false);
     tooltip += "<b style='color: red;'>" + tr(" - Dialog needs valid heart rate data in track.") + "</b>";
   }
-  toolHeartRateZones->setToolTip(tooltip);
+  // toolHeartRateZones->setToolTip(tooltip);
 
   tooltip = tr("Print the track along its path");
   if (CMainWindow::self().getCanvas().size())
   {
-    toolTrkPrint->setEnabled(true);
+    // toolTrkPrint->setEnabled(true);
   }
   else
   {
     tooltip += "<b style='color: red;'>" + tr(" - Dialog needs at least one map view.") + "</b>";
-    toolTrkPrint->setEnabled(false);
+    // toolTrkPrint->setEnabled(false);
   }
-  toolTrkPrint->setToolTip(tooltip);
+  // toolTrkPrint->setToolTip(tooltip);
 
   if(trk.getFitData().getIsValid())
   {
-    toolFitData->setEnabled(true);
+    // toolFitData->setEnabled(true);
   }
   else
   {
-    toolFitData->setEnabled(false);
+    // toolFitData->setEnabled(false);
   }
 
   if(trk.getFitData().getIsValid())
   {
-    toolFitData->setEnabled(true);
+    // toolFitData->setEnabled(true);
   }
   else
   {
-    toolFitData->setEnabled(false);
+   //  toolFitData->setEnabled(false);
   }
-*/
- // KKA end
+  // KKA end
 
   updateTools();
   originator = false;
@@ -632,6 +636,7 @@ QWidget* CDetailsTrk::widgetOf(CTrkScenario::Part part) const {
       return frameTrackPointInfo;
     case CTrkScenario::Part::ePoints:
       return widgetTrackPoints;
+      // return treeTrackPoint; // KKA edit
     case CTrkScenario::Part::eGraph:
       break;
   }
@@ -1080,8 +1085,8 @@ void CDetailsTrk::slotFitData()
     //trk.updateVisuals(CGisItemTrk::eVisualDetails, "CDetailsTrk::slotSetEnergyCycling()");
     trk.updateHistory(CGisItemTrk::eVisualDetails);
   }
-// KKA end
 }
+// KKA end
 
 void CDetailsTrk::showGraphSetup(graph_t& graph, const CPlotSetup& setup) {
   graph.controller->setSetup(setup, true);
