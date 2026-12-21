@@ -4107,6 +4107,26 @@ Sie könne beide Parameter ändern, um den Filter anzupassen. Für den Abstand s
         <translation>Arbeitsplatz: Gebiet</translation>
     </message>
     <message>
+        <location filename="../gis/CGisListWks.cpp" line="1037"/>
+        <source>Sort &amp; Filter</source>
+        <translation>Sortieren &amp; Filtern</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1042"/>
+        <source>Project</source>
+        <translation>Projekt</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1049"/>
+        <source>Synchronize</source>
+        <translation>Synchronisieren</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1069"/>
+        <source>Details Setup</source>
+        <translation>Vorlage für Details</translation>
+    </message>
+    <message>
         <location filename="../gis/CGisListWks.cpp" line="704"/>
         <source>Drop items...</source>
         <translation>Elemente verwerfen...</translation>
@@ -4326,6 +4346,11 @@ Wenn Sie &apos;Nein&apos; wählen, wird das zuletzt verwendete Symbol genommen.<
         <location filename="../gis/CGisWorkspace.cpp" line="1075"/>
         <source>Is no-go area</source>
         <translation>Gebietsvermeidung</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisWorkspace.cpp" line="979"/>
+        <source>Set Scenario</source>
+        <translation>Szenario festlegen</translation>
     </message>
 </context>
 <context>
@@ -10847,6 +10872,48 @@ von %2, erstellt %3</translation>
         <location filename="../gis/trk/CTableTrk.cpp" line="205"/>
         <source>%1%2</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="702"/>
+        <source>Add Waypoint</source>
+        <translation>Wegpunkt hinzufügen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="707"/>
+        <source>Add Trackpoint Info</source>
+        <translation>Trackpunktinformation hinzufügen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="714"/>
+        <source>Cut Track...</source>
+        <translation>Track teilen...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="731"/>
+        <location filename="../gis/trk/CTableTrk.cpp" line="748"/>
+        <source>Hide Points</source>
+        <translation>Punkte verbergen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="737"/>
+        <location filename="../gis/trk/CTableTrk.cpp" line="753"/>
+        <source>Show Points</source>
+        <translation>Punkte anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="759"/>
+        <source>Set Activity</source>
+        <translation>Aktivität festlegen</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="762"/>
+        <source>Copy as New Track...</source>
+        <translation>Als neuen Track kopieren...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="766"/>
+        <source>Reset Range</source>
+        <translation>Bereich zurücksetzen</translation>
     </message>
 </context>
 <context>
@@ -20878,6 +20945,11 @@ Das ist auch bekannt als &quot;Handlungsreisendenproblem&quot;. Allerdings werde
         <location filename="../mouse/IScrOptSelect.ui" line="280"/>
         <source>Add areas to selection.</source>
         <translation>Fügt Gebiete zur Auswahl hinzu.</translation>
+    </message>
+    <message>
+        <location filename="../mouse/IScrOptSelect.ui" line="159"/>
+        <source>Set the scenario of the track details for all selected tracks.</source>
+        <translation>Das Szenario der Trackdetails für alle ausgewählten Tracks festlegen.</translation>
     </message>
 </context>
 <context>

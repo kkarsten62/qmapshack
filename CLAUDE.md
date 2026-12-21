@@ -46,6 +46,8 @@ src/
     workspace database stays in `userDataPath()`; a run stopped by `timeout` saves its state back into `<conf>`.
     Start it as `bash -c 'cd … && exec qmapshack …' &`: without `exec`, `$!` is a subshell, `kill` misses the app and the
     next start hands over to it.
+  - Canvas tests: the welcome help covers the canvas until a map is active. The DEM folder scan lists only `*.vrt`/`*.wcs`
+    (`CDemDraw::supportedFormats`); DEM keys are content hashes, so let one run write them before editing a `-c` config.
   - QMapTool finds `qmt_*` and GDAL only through `PATH` on Linux: put `build/bin` first. A second start hands over to a
     running instance and exits: start through `bash -c '… exec qmaptool …'` to stop it by PID.
   - A map is keyed by the MD5 of its first 4096 bytes: a swapped file needs its config key renamed; an entry with only
@@ -156,6 +158,8 @@ libc++, ASan).
 - **`CMAKE_AUTOUIC` is OFF** — the `.ui` files are listed explicitly and go through `qt_wrap_ui`.
   `qt_standard_project_setup()` follows the `find_package(Qt6 ...)` calls because it flips
   AUTOMOC/AUTOUIC and appends to `CMAKE_INSTALL_RPATH`.
+- **A plain `QWidget` holding only a layout needs `native="true"` in a hand-written `.ui`**: without it Designer drops the
+  widget on load and save; `uic` does not notice.
 - **`Qt6::Core5Compat` is required, not legacy.** `QTextCodec` decodes the Garmin codepages
   (`CGarminTyp.cpp`, `IGarminStrTbl.cpp`; also `CMapJNX.cpp`) that `QStringDecoder` cannot.
 - **`CMAKE_CXX_EXTENSIONS` is left ON** — the UNIX warning set passes `-fms-extensions`.

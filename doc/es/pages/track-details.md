@@ -93,6 +93,8 @@ Un escenario es una disposición guardada, no parte del track. Una caminata, una
 
 Con **Renombrar...** y **Borrar...** gestionas tus propios escenarios. También puedes cambiar el escenario incluido **Estándar**; **Restablecer...** recupera su disposición original.
 
+Para establecer un escenario para varios tracks, selecciónalos en el panel **Espacio de trabajo**. Después haz clic con el botón derecho en la selección y elige el escenario en **Establecer escenario**.
+
 ## Las partes
 
 | Parte | Qué muestra | Se guarda en |
@@ -122,7 +124,7 @@ Los botones cambian el track, no la disposición.
 | **Historial** | Lista cada cambio; selecciona uno para volver a él | [Track]{.qms-tag .qms-track} |
 | **Filtros** | Cambia los puntos: suavizar, reducir, añadir altitudes, dividir y más | [Track]{.qms-tag .qms-track}, tus valores introducidos en [Ajustes]{.qms-tag .qms-settings} |
 
-En un track de solo lectura, **Estilo**, **Actividad**, **Energía** y **Filtros** están desactivados. Pero sí puedes cambiar el escenario.
+En un track de solo lectura, **Estilo**, **Actividad**, **Energía** y **Filtros** están desactivados. Pero sí puedes cambiar el escenario. En los menús de los gráficos y de la tabla de puntos también está desactivado todo lo que cambia el track.
 
 ## Notas y errores frecuentes
 

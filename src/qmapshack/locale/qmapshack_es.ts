@@ -4034,6 +4034,26 @@ Se pueden modificar ambos parámetros para personalizar el comportamiento. Para 
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../gis/CGisListWks.cpp" line="1037"/>
+        <source>Sort &amp; Filter</source>
+        <translation>Ordenar y filtrar</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1042"/>
+        <source>Project</source>
+        <translation>Proyecto</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1049"/>
+        <source>Synchronize</source>
+        <translation>Sincronizar</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1069"/>
+        <source>Details Setup</source>
+        <translation>Configuración de los detalles</translation>
+    </message>
+    <message>
         <location filename="../gis/CGisListWks.cpp" line="1073"/>
         <location filename="../gis/CGisListWks.cpp" line="1162"/>
         <source>Set Track Color</source>
@@ -4325,6 +4345,11 @@ Si eliges &quot;No&quot;, se usará el último icono de waypoint utilizado.</tra
         <location filename="../gis/CGisWorkspace.cpp" line="1075"/>
         <source>Is no-go area</source>
         <translation>Área prohibida</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisWorkspace.cpp" line="979"/>
+        <source>Set Scenario</source>
+        <translation>Establecer escenario</translation>
     </message>
 </context>
 <context>
@@ -10743,6 +10768,48 @@ de %2, creada %3</translation>
         <location filename="../gis/trk/CTableTrk.cpp" line="205"/>
         <source>%1%2</source>
         <translation>%1%2</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="702"/>
+        <source>Add Waypoint</source>
+        <translation>Añadir waypoint</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="707"/>
+        <source>Add Trackpoint Info</source>
+        <translation>Añadir información al punto de track</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="714"/>
+        <source>Cut Track...</source>
+        <translation>Dividir Track...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="731"/>
+        <location filename="../gis/trk/CTableTrk.cpp" line="748"/>
+        <source>Hide Points</source>
+        <translation>Ocultar puntos</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="737"/>
+        <location filename="../gis/trk/CTableTrk.cpp" line="753"/>
+        <source>Show Points</source>
+        <translation>Mostrar puntos</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="759"/>
+        <source>Set Activity</source>
+        <translation>Fijar actividad</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="762"/>
+        <source>Copy as New Track...</source>
+        <translation>Copiar como track nuevo...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="766"/>
+        <source>Reset Range</source>
+        <translation>Reiniciar intervalo</translation>
     </message>
 </context>
 <context>
@@ -20726,6 +20793,11 @@ Esto se conoce como resolver el Problema del Viajante, sin embargo aquí se mant
         <location filename="../mouse/IScrOptSelect.ui" line="280"/>
         <source>Add areas to selection.</source>
         <translation>Añadir áreas a la selección.</translation>
+    </message>
+    <message>
+        <location filename="../mouse/IScrOptSelect.ui" line="159"/>
+        <source>Set the scenario of the track details for all selected tracks.</source>
+        <translation>Establecer el escenario de los detalles del track para todos los tracks seleccionados.</translation>
     </message>
 </context>
 <context>

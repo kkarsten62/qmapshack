@@ -91,6 +91,8 @@ A scenario is a saved layout, not part of the track. A hike, a bike ride and a s
 
 With **Rename...** and **Delete...** you manage your own scenarios. You can change the built-in **Standard** scenario too; **Reset...** brings back its original layout.
 
+To set one scenario for several tracks, select them in the **Workspace** panel. Then right-click the selection and choose the scenario under **Set Scenario**.
+
 ## The parts
 
 | Part | What it shows | Kept in |
@@ -120,7 +122,7 @@ The buttons change the track, not the layout.
 | **History** | Lists every change; select one to go back to it | [Track]{.qms-tag .qms-track} |
 | **Filter** | Changes the points: smooth, reduce, add elevation, split and more | [Track]{.qms-tag .qms-track}, your entered values in [Settings]{.qms-tag .qms-settings} |
 
-On a read-only track, **Style**, **Activity**, **Energy** and **Filter** are switched off. You can still change the scenario.
+On a read-only track, **Style**, **Activity**, **Energy** and **Filter** are switched off. You can still change the scenario. In the menus of the graphs and the point table, everything that changes the track is switched off, too.
 
 ## Notes and pitfalls
 

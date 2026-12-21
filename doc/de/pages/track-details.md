@@ -93,6 +93,8 @@ Ein Szenario ist eine gespeicherte Anordnung, kein Teil des Tracks. Eine Wanderu
 
 Mit **Umbenennen...** und **Löschen...** verwalten Sie Ihre eigenen Szenarien. Auch das eingebaute Szenario **Standard** können Sie ändern; **Zurücksetzen...** bringt seine ursprüngliche Anordnung zurück.
 
+Um ein Szenario für mehrere Tracks festzulegen, wählen Sie die Tracks im Bereich **Arbeitsplatz** aus. Klicken Sie dann mit der rechten Maustaste auf die Auswahl und wählen Sie das Szenario unter **Szenario festlegen**.
+
 ## Die Teile
 
 | Teil | Was er zeigt | Gespeichert in |
@@ -122,7 +124,7 @@ Die Knöpfe ändern den Track, nicht die Anordnung.
 | **Historie** | Listet jede Änderung auf; wählen Sie eine aus, um zu ihr zurückzukehren | [Track]{.qms-tag .qms-track} |
 | **Filter** | Ändert die Punkte: glätten, ausdünnen, Höhen ergänzen, teilen und mehr | [Track]{.qms-tag .qms-track}, Ihre eingegebenen Werte in [Einstellungen]{.qms-tag .qms-settings} |
 
-Bei einem schreibgeschützten Track sind **Stil**, **Aktivität**, **Energie** und **Filter** deaktiviert. Das Szenario können Sie trotzdem ändern.
+Bei einem schreibgeschützten Track sind **Stil**, **Aktivität**, **Energie** und **Filter** deaktiviert. Das Szenario können Sie trotzdem ändern. In den Menüs der Graphen und der Tabelle der Trackpunkte ist ebenfalls alles deaktiviert, was den Track ändert.
 
 ## Hinweise und Fallstricke
 

@@ -4186,6 +4186,26 @@ Questo filtro è progettato per rilevare e nascondere i nodi che soddisfano ques
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../gis/CGisListWks.cpp" line="1037"/>
+        <source>Sort &amp; Filter</source>
+        <translation>Ordina e filtra</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1042"/>
+        <source>Project</source>
+        <translation>Progetto</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1049"/>
+        <source>Synchronize</source>
+        <translation>Sincronizza</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisListWks.cpp" line="1069"/>
+        <source>Details Setup</source>
+        <translation>Configurazione dei dettagli</translation>
+    </message>
+    <message>
         <location filename="../gis/CGisListWks.cpp" line="1073"/>
         <location filename="../gis/CGisListWks.cpp" line="1162"/>
         <source>Set Track Color</source>
@@ -4327,6 +4347,11 @@ Se scegli &apos;No&apos; verrà applicata l&apos;ultima icona waypoint usata.</t
         <location filename="../gis/CGisWorkspace.cpp" line="1075"/>
         <source>Is no-go area</source>
         <translation>È un&apos;area no-go</translation>
+    </message>
+    <message>
+        <location filename="../gis/CGisWorkspace.cpp" line="979"/>
+        <source>Set Scenario</source>
+        <translation>Imposta lo scenario</translation>
     </message>
 </context>
 <context>
@@ -10708,6 +10733,48 @@ da %2, creato il %3</translation>
         <location filename="../gis/trk/CTableTrk.cpp" line="205"/>
         <source>%1%2</source>
         <translation>%1%2</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="702"/>
+        <source>Add Waypoint</source>
+        <translation>Aggiungi waypoint</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="707"/>
+        <source>Add Trackpoint Info</source>
+        <translation>Aggiungi info sui punti traccia</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="714"/>
+        <source>Cut Track...</source>
+        <translation>Taglia traccia...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="731"/>
+        <location filename="../gis/trk/CTableTrk.cpp" line="748"/>
+        <source>Hide Points</source>
+        <translation>Nascondi punti</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="737"/>
+        <location filename="../gis/trk/CTableTrk.cpp" line="753"/>
+        <source>Show Points</source>
+        <translation>Mostra punti</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="759"/>
+        <source>Set Activity</source>
+        <translation>Imposta attività</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="762"/>
+        <source>Copy as New Track...</source>
+        <translation>Copia come nuova traccia...</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CTableTrk.cpp" line="766"/>
+        <source>Reset Range</source>
+        <translation>Reimposta intervallo</translation>
     </message>
 </context>
 <context>
@@ -20686,6 +20753,11 @@ This is known as solving the Traveling Salesman Problem, however start and end a
         <location filename="../mouse/IScrOptSelect.ui" line="280"/>
         <source>Add areas to selection.</source>
         <translation>Aggiungi le aree alla selezione.</translation>
+    </message>
+    <message>
+        <location filename="../mouse/IScrOptSelect.ui" line="159"/>
+        <source>Set the scenario of the track details for all selected tracks.</source>
+        <translation>Imposta lo scenario dei dettagli della traccia per tutte le tracce selezionate.</translation>
     </message>
 </context>
 <context>

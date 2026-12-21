@@ -38,6 +38,9 @@ class CTableTrk : public QTreeView, public INotifyTrk {
    */
   void enableColumnSelection();
 
+  /** @brief Offer the actions of the track for the selected point or range in a context menu */
+  void enableContextMenu();
+
   /** @brief Show the columns with these keys in this order, see CTrkScenario::pointColumns() */
   void setColumns(const QStringList& keys);
 
@@ -90,6 +93,7 @@ class CTableTrk : public QTreeView, public INotifyTrk {
   void slotSelectionChanged();
   void slotDoubleClicked(const QModelIndex& index);
   void slotHeaderMenu(const QPoint& pos);
+  void slotContextMenu(const QPoint& pos);
 
  private:
   struct column_t {
@@ -114,6 +118,9 @@ class CTableTrk : public QTreeView, public INotifyTrk {
   QModelIndex indexByPoint(qint32 idxTotal) const;
   /** @return The index of the selected point within the complete track, NOIDX if none is selected. */
   qint32 selectedPoint() const;
+  /** @brief Show the context menu for the range of the track. Its actions end a range selected in the table. */
+  void showRangeMenu(const QPoint& pos);
+
   /** @brief Select a row without moving the focus of the track. */
   void selectRow(qint32 row);
   /** @brief Select the rows of the track's range without changing the range. @return False if the track has no range.

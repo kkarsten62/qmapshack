@@ -92,6 +92,8 @@ Uno scenario è una disposizione salvata, non parte della traccia. Un'escursione
 
 Con **Rinomina...** ed **Elimina...** gestisci i tuoi scenari. Puoi cambiare anche lo scenario incluso **Standard**; **Ripristina...** riporta la sua disposizione originale.
 
+Per impostare uno scenario per più tracce, selezionale nel riquadro **Spazio di lavoro**. Poi fai clic con il tasto destro sulla selezione e scegli lo scenario in **Imposta lo scenario**.
+
 ## Le parti
 
 | Parte | Cosa mostra | Conservata in |
@@ -121,7 +123,7 @@ I pulsanti cambiano la traccia, non la disposizione.
 | **Storico** | Elenca ogni modifica; selezionane una per tornarci | [Traccia]{.qms-tag .qms-track} |
 | **Filtri** | Cambia i punti: smussare, ridurre, aggiungere quote, dividere e altro | [Traccia]{.qms-tag .qms-track}, i tuoi valori inseriti in [Impostazioni]{.qms-tag .qms-settings} |
 
-Su una traccia di sola lettura, **Stile**, **Attività**, **Energia** e **Filtri** sono disattivati. Lo scenario puoi comunque cambiarlo.
+Su una traccia di sola lettura, **Stile**, **Attività**, **Energia** e **Filtri** sono disattivati. Lo scenario puoi comunque cambiarlo. Nei menu dei grafici e della tabella dei punti è disattivato anche tutto ciò che cambia la traccia.
 
 ## Note e insidie
 
