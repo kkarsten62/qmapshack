@@ -21,7 +21,10 @@
 #include <QtWidgets>
 #include <array>
 
+#include "canvas/CCanvas.h"
+#include "gis/CGisWorkspace.h"
 #include "gis/proj_x.h"
+#include "gis/trk/CActivityTrk.h"
 #include "gis/trk/CKnownExtension.h"
 #include "gis/trk/CTrkScenario.h"
 #include "helpers/CElevationDialog.h"
@@ -381,6 +384,11 @@ void CTableTrk::enableColumnSelection() {
   });
 }
 
+void CTableTrk::enableContextMenu() {
+  setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(this, &CTableTrk::customContextMenuRequested, this, &CTableTrk::slotContextMenu);
+}
+
 void CTableTrk::setColumns(const QStringList& keys) {
   // hidden columns keep their place then
   if (keys == visibleColumns()) {
@@ -671,6 +679,97 @@ void CTableTrk::slotHeaderMenu(const QPoint& pos) {
   }
 
   menu.exec(header()->viewport()->mapToGlobal(pos));
+}
+
+void CTableTrk::slotContextMenu(const QPoint& pos) {
+  if (trk == nullptr || !indexAt(pos).isValid()) {
+    return;
+  }
+  if (trk->isRangeSelected()) {
+    showRangeMenu(pos);
+    return;
+  }
+  const qint32 idx = selectedPoint();
+  const CTrackData::trkpt_t* trkpt = trk->getTrackData().getTrkPtByTotalIndex(idx);
+  if (trkpt == nullptr) {
+    return;
+  }
+  const QPointF& coord = {trkpt->lon, trkpt->lat};
+  // in range mode the track refuses a point clicked elsewhere
+  const bool canChangePoint = !trk->isReadOnly() && trk->getMode() == CGisItemTrk::eModeNormal;
+
+  QMenu menu(this);
+  menu.addAction(QIcon("://icons/AddWpt.svgt"), tr("Add Waypoint"), this, [coord]() {
+    CGisWorkspace::self().addWptByPos(coord);
+    CCanvas::triggerCompleteUpdate(CCanvas::eRedrawGis);
+  });
+  QAction* actionInfo =
+      menu.addAction(QIcon("://icons/AddPointInfo.svgt"), tr("Add Trackpoint Info"), this, [this, idx]() {
+        trk->setMouseFocusByTotalIndex(idx, CGisItemTrk::eFocusMouseClick, kRangeOwner);
+        CGisWorkspace::self().addTrkInfoByKey(trk->getKey());
+        CCanvas::triggerCompleteUpdate(CCanvas::eRedrawGis);
+      });
+  // the track refuses an info for a hidden point
+  actionInfo->setEnabled(canChangePoint && !trkpt->isHidden());
+  QAction* actionCut = menu.addAction(QIcon("://icons/TrkCut.svgt"), tr("Cut Track..."), this, [this, idx]() {
+    trk->setMouseFocusByTotalIndex(idx, CGisItemTrk::eFocusMouseClick, kRangeOwner);
+    // by event: the cut may delete the track, and this table with it
+    CGisWorkspace::self().postEventForWks(new CEvtA2WCutTrk(trk->getKey()));
+  });
+  actionCut->setEnabled(canChangePoint);
+
+  // the track hides and shows ranges only: use a range of one point
+  const auto changePoint = [this, idx](void (CGisItemTrk::*change)()) {
+    QMutexLocker lock(&IGisItem::mutexItems);
+    if (trk->setMode(CGisItemTrk::eModeRange, kRangeOwner)) {
+      trk->setMouseRangeByTotalIndex(idx, idx, kRangeOwner);
+      (trk->*change)();
+      trk->setMode(CGisItemTrk::eModeNormal, kRangeOwner);
+    }
+  };
+  menu.addSeparator();
+  QAction* actionHide = menu.addAction(QIcon("://icons/PointHide.svgt"), tr("Hide Points"), this,
+                                       [changePoint]() { changePoint(&CGisItemTrk::hideSelectedPoints); });
+  // the track never hides a point with an info, a waypoint or a change of the activity, nor its ends
+  const bool canHide = !trkpt->isHidden() && !trkpt->hasFlag(CTrackData::trkpt_t::eFlagActivity) &&
+                       trkpt->desc.isEmpty() && trkpt->keyWpt.item.isEmpty();
+  actionHide->setEnabled(canChangePoint && canHide);
+  QAction* actionShow = menu.addAction(QIcon("://icons/PointShow.svgt"), tr("Show Points"), this,
+                                       [changePoint]() { changePoint(&CGisItemTrk::showSelectedPoints); });
+  actionShow->setEnabled(canChangePoint && trkpt->isHidden());
+
+  menu.exec(viewport()->mapToGlobal(pos));
+}
+
+void CTableTrk::showRangeMenu(const QPoint& pos) {
+  const bool canChange = !trk->isReadOnly();
+
+  QMenu menu(this);
+  QAction* actionHide = menu.addAction(QIcon("://icons/PointHide.svgt"), tr("Hide Points"), this, [this]() {
+    QMutexLocker lock(&IGisItem::mutexItems);
+    trk->hideSelectedPoints();
+  });
+  actionHide->setEnabled(canChange);
+  QAction* actionShow = menu.addAction(QIcon("://icons/PointShow.svgt"), tr("Show Points"), this, [this]() {
+    QMutexLocker lock(&IGisItem::mutexItems);
+    trk->showSelectedPoints();
+  });
+  actionShow->setEnabled(canChange);
+  QMenu* menuActivity = CActivityTrk::getMenu(trk->getKey(), &menu);
+  menuActivity->setTitle(tr("Set Activity"));
+  menuActivity->setEnabled(canChange);
+  menu.addMenu(menuActivity);
+  menu.addAction(QIcon("://icons/Copy.svgt"), tr("Copy as New Track..."), this,
+                 [this]() { trk->copySelectedPoints(); });
+  menu.addSeparator();
+  // the range ends after each action, this one does nothing else
+  menu.addAction(QIcon("://icons/SelectReset.svgt"), tr("Reset Range"))->setEnabled(ownsRange);
+
+  if (menu.exec(viewport()->mapToGlobal(pos)) != nullptr) {
+    // the track refuses it for a range selected in a graph or on the map
+    trk->setMode(CGisItemTrk::eModeNormal, kRangeOwner);
+    CCanvas::triggerCompleteUpdate(CCanvas::eRedrawGis);
+  }
 }
 
 void CTableTrk::slotSelectionChanged() {
