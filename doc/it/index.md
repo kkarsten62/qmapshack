@@ -17,12 +17,17 @@ segnalacelo su [GitHub][ISSUES].
 :hidden:
 
 pages/quickstart
+pages/user-interface
+pages/workspace
 pages/track-details
 genindex
 ```
 
 - [Guida rapida](pages/quickstart.md): i tuoi primi passi, dal primo avvio fino a una traccia sul tuo dispositivo.
     Le pagine seguono l'ordine in cui configuri QMapShack.
+- [Tutto comincia con un clic](pages/user-interface.md): l'idea alla base dell'interfaccia utente, in una sola pagina.
+- [Lo spazio di lavoro è la tua scrivania](pages/workspace.md): come funzionano insieme lo spazio di lavoro, i file e i
+    database.
 - [Dettagli della traccia](pages/track-details.md): cosa mostra ogni parte dei dettagli di una traccia e dove
     viene conservata ogni impostazione.
 - [Indice](genindex): trova un argomento per parola chiave.

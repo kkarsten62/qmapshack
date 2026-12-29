@@ -11,12 +11,16 @@ perfect tool to explore the world.
 :hidden:
 
 pages/quickstart
+pages/user-interface
+pages/workspace
 pages/track-details
 genindex
 ```
 
 - [Quick start](pages/quickstart.md): your first steps, from the first start to a track on your device. The
     pages follow the order in which you set up QMapShack.
+- [Everything starts with a click](pages/user-interface.md): the one idea behind the user interface, on a single page.
+- [The workspace is your desk](pages/workspace.md): how the workspace, files and databases work together.
 - [Track details](pages/track-details.md): what each part of a track's details shows, and where each setting
     is kept.
 - [Index](genindex): find a topic by keyword.

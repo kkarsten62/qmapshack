@@ -22,6 +22,7 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
@@ -69,6 +70,8 @@
 #include <QStyleOptionViewItem>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTextDocument>
 #include <QTimer>
@@ -94,6 +97,7 @@
 #include "gis/GeoMath.h"
 #include "gis/IDBItem.h"
 #include "gis/IWksItem.h"
+#include "gis/prj/CDiaryTiles.h"
 #include "gis/proj_x.h"
 #include "gis/search/CGeoSearch.h"
 #include "gis/trk/CCombineTrk.h"
@@ -109,6 +113,7 @@
 #include "helpers/CLimit.h"
 #include "helpers/CSettings.h"
 #include "helpers/CWptIconManager.h"
+#include "map/CMapDraw.h"
 #include "map/CMapItemDelegate.h"
 #include "map/CMapList.h"
 #include "map/IMapItem.h"
@@ -4844,6 +4849,190 @@ void checkOverviewZoom(CHarness& h) {
           .arg(isOffBack));
 }
 
+/** The pictures of tracks get all their tiles from a slow and from a fast server, the map zooms meanwhile. */
+void checkSlowMap(CHarness& h) {
+  constexpr qint32 kSlowMs = 6000;
+  qint32 replyMs = 0;
+  qint32 spreadMs = 0;
+  constexpr qint32 kTimeoutMs = 60000;
+
+  const auto tileOf = [](qint32 size) {
+    QImage image(size, size, QImage::Format_RGB32);
+    image.fill(QColor(0, 160, 0));
+    QByteArray data;
+    QBuffer buffer(&data);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return data;
+  };
+  const QByteArray tile = tileOf(256);
+  const QByteArray tileLarge = tileOf(512);
+  bool isMixed = false;
+
+  QTcpServer server;
+  qint32 replies = 0;
+  QHash<QByteArray, qint32> requests;
+  QObject::connect(&server, &QTcpServer::newConnection, &server, [&]() {
+    while (QTcpSocket* socket = server.nextPendingConnection()) {
+      QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+      QObject::connect(
+          socket, &QTcpSocket::readyRead, socket,
+          [&, socket]() {
+            requests[socket->readLine()]++;
+            // not in the order of the requests
+            const qint32 delay = replyMs + (requests.size() * 7 % 5) * spreadMs;
+            QTimer::singleShot(delay, socket, [&, socket]() {
+              socket->readAll();
+              const QByteArray& data = isMixed && replies % 2 == 1 ? tileLarge : tile;
+              socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\nContent-Length: " +
+                            QByteArray::number(data.size()) + "\r\n\r\n" + data);
+              socket->disconnectFromHost();
+              replies++;
+            });
+          },
+          Qt::SingleShotConnection);
+    }
+  });
+  const QTemporaryDir dir;
+  if (!server.listen(QHostAddress::LocalHost)) {
+    verdict("a local tile server starts", false, server.errorString());
+    return;
+  }
+  // each map has tiles of its own, none in the cache; all files first: a new one reloads the maps
+  const QStringList names = {"fast", "mixed", "view", "slow"};
+  for (const QString& name : names) {
+    QFile file(dir.filePath(name + ".tms"));
+    if (file.open(QIODevice::WriteOnly)) {
+      file.write(
+          QString("<TMS><Title>%1</Title><MinZoomLevel>1</MinZoomLevel><MaxZoomLevel>18</MaxZoomLevel>"
+                  "<Layer idx=\"0\"><Title>%1</Title><ServerUrl>http://127.0.0.1:%2/%1/{z}/{x}/{y}.png</ServerUrl>"
+                  "</Layer></TMS>")
+              .arg(name)
+              .arg(server.serverPort())
+              .toUtf8());
+    }
+  }
+  CMapDraw::setupMapPath(dir.path());
+  const auto showMap = [&](const QString& name) {
+    h.canvas->setMap(dir.filePath(name + ".tms"));
+    settle(500);
+  };
+
+  // [%] of the picture; the shading of the elevation data covers a missing tile, too, but in gray
+  const auto mapped = [](const QImage& picture) {
+    qint32 green = 0;
+    for (qint32 y = 0; y < picture.height(); y++) {
+      for (qint32 x = 0; x < picture.width(); x++) {
+        const QColor color = picture.pixelColor(x, y);
+        green += color.green() > color.red() + 40 && color.green() > color.blue() + 40 ? 1 : 0;
+      }
+    }
+    return 100 * green / qMax(1, picture.width() * picture.height());
+  };
+  // the rest is the line
+  constexpr qint32 kMinMapped = 90;
+
+  const QStringList namesFast = {"fast", "mixed"};
+  for (const QString& name : namesFast) {
+    isMixed = name == "mixed";
+    showMap(name);
+    CPlotTrack map(h.main);
+    map.setWindowFlags(Qt::Tool);
+    map.resize(500, 500);
+    map.setTrack(h.trk);
+    map.show();
+    const bool isDone = QTest::qWaitFor([&map]() { return map.isDrawComplete(); }, 20000);
+    const qint32 mappedMap = mapped(map.grab().toImage());
+    verdict(QString("the track details map has all tiles of a fast server, %1").arg(name),
+            isDone && kMinMapped <= mappedMap,
+            QString("%1 % mapped, done %2, %3 replies").arg(mappedMap).arg(isDone).arg(replies));
+  }
+  isMixed = false;
+
+  // slow enough for redraws while tiles are on their way
+  replyMs = 900;
+  spreadMs = 200;
+  requests.clear();
+  showMap("view");
+  h.canvas->zoomTo(h.trk->getBoundingRect());
+  const bool isViewDone = QTest::qWaitFor([&requests]() { return !requests.isEmpty(); }, 5000) &&
+                          QTest::qWaitFor([&h]() { return h.canvas->isDrawComplete(); }, kTimeoutMs);
+  settle(500);
+  const qint32 mappedView = mapped(h.canvas->grab().toImage());
+  const qint32 repeated = std::count_if(requests.cbegin(), requests.cend(), [](qint32 count) { return count > 1; });
+  verdict("the map view gets each tile of a slow server once",
+          isViewDone && !requests.isEmpty() && repeated == 0 && kMinMapped <= mappedView,
+          QString("%1 % mapped, %2 tiles, %3 of them repeated").arg(mappedView).arg(requests.size()).arg(repeated));
+
+  replies = 0;
+  replyMs = kSlowMs;
+  spreadMs = 0;
+  showMap("slow");
+  // both at once: a server this slow takes its time
+  CPlotTrack map(h.main);
+  map.setWindowFlags(Qt::Tool);
+  map.resize(500, 500);
+  map.setTrack(h.trk);
+  CDiaryTiles diary(*h.trk->getParentProject(), h.main);
+  QImage picture;
+  bool isDiaryDone = false;
+  QObject::connect(&diary, &CDiaryTiles::sigTile, &diary, [&picture](const QString&, const QJsonObject& each) {
+    picture.loadFromData(QByteArray::fromBase64(each["image"].toString().section(',', 1).toLatin1()));
+  });
+  QObject::connect(&diary, &CDiaryTiles::sigFinished, &diary, [&isDiaryDone]() { isDiaryDone = true; });
+
+  QElapsedTimer time;
+  time.start();
+  map.show();
+  diary.slotDraw({h.trk->getKey().item});
+  // the wheel zooms the line, tiles still missing
+  const auto lineOf = [&map]() {
+    const QImage shown = map.grab().toImage();
+    QRegion line;
+    for (qint32 y = 0; y < shown.height(); y++) {
+      for (qint32 x = 0; x < shown.width(); x++) {
+        if (shown.pixelColor(x, y) == QColor(Qt::darkBlue)) {
+          line += QRect(x, y, 1, 1);
+        }
+      }
+    }
+    return line;
+  };
+  settle(2000);
+  const QRegion lineWhole = lineOf();
+  const QPointF pos = map.rect().center();
+  QWheelEvent wheel(pos, map.mapToGlobal(pos), QPoint(), QPoint(0, CMainWindow::self().flipMouseWheel() ? -120 : 120),
+                    Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+  QCoreApplication::sendEvent(&map, &wheel);
+  settle(2000);
+  verdict("the track details map zooms while it waits for tiles",
+          !lineWhole.isEmpty() && lineOf() != lineWhole && !map.isDrawComplete(),
+          QString("line drawn %1, zoomed %2, %3 replies")
+              .arg(!lineWhole.isEmpty())
+              .arg(lineOf() != lineWhole)
+              .arg(replies));
+
+  // the first tiles show before the last ones are there
+  qint32 mappedEarly = 0;
+  const bool isDone = QTest::qWaitFor(
+      [&]() {
+        if (!map.isDrawComplete() && mappedEarly == 0) {
+          mappedEarly = mapped(map.grab().toImage());
+        }
+        return isDiaryDone && map.isDrawComplete();
+      },
+      kTimeoutMs);
+  const QString detail = QString("%1 % mapped, both done %2 after %3 ms, %4 replies");
+  const qint32 mappedMap = mapped(map.grab().toImage());
+  verdict(
+      "the track details map shows the tiles as they arrive, all of them in the end",
+      isDone && 0 < mappedEarly && kMinMapped <= mappedMap,
+      detail.arg(mappedMap).arg(isDone).arg(time.elapsed()).arg(replies) + QString(", %1 % at first").arg(mappedEarly));
+  const qint32 mappedDiary = mapped(picture);
+  verdict("the picture of a track in the project details waits for all tiles of a slow server",
+          isDone && kMinMapped <= mappedDiary, detail.arg(mappedDiary).arg(isDone).arg(time.elapsed()).arg(replies));
+}
+
 /** The question about unsaved changes of the scenario, when the tab is closed or another scenario is selected */
 void checkUnsavedScenario(CHarness& h) {
   CTrkScenarioStore& scenarios = CTrkScenarioStore::self();
@@ -5635,6 +5824,14 @@ void checkMarks(CHarness& h) {
       {"an arrow at it",
        {{"widget", toolbar}, {"part", "action"}, {"action", entry}, {"shape", "arrow"}, {"tail", QJsonArray{90, 70}}},
        main},
+      {"a number on it",
+       {{"widget", toolbar},
+        {"part", "action"},
+        {"action", entry},
+        {"shape", "number"},
+        {"number", 12},
+        {"at", QJsonArray{0.9, 0.9}}},
+       main},
       {"a disc on a slider's knob", {{"root", "window"}, {"widget", "probeSlider"}, {"part", "handle"}}, p.window},
       {"a frame on a docker's tab", {{"widget", tabbed}, {"part", "tab"}}, main},
       {"a disc on the arrow of a workspace row, as tall as its status line makes it",
@@ -5967,6 +6164,80 @@ void checkMarks(CHarness& h) {
               compact(placed));
     }
 
+    // A number takes a second click for its place, in the same window; its value is the lowest free one.
+    {
+      const QPoint windowHome = p.window->pos();
+      p.window->move(p.window->pos() + QGuiApplication::primaryScreen()->geometry().center() - atTool());
+      p.window->raise();
+      settle();
+      QStringList sent;
+      QStringList reported;
+      CShotMarker marker([&sent](const QString& line) { sent << line; },
+                         [&reported](const QString& line) { reported << line; }, nullptr);
+      marker.setShot(dialogShot);
+      marker.setMarks({QJsonObject{{"root", "window"},
+                                   {"widget", "probeButton"},
+                                   {"shape", "number"},
+                                   {"number", 1},
+                                   {"at", QJsonArray{0.5, 0.5}}}});
+      marker.setMarker("number");
+      QCursor::setPos(atTool());
+      settle();
+      marker.markAtPointer("selftest/number");
+      marker.confirm();
+      const auto click = [&p](const QPoint& global) {
+        QMouseEvent event(QEvent::MouseButtonRelease, QPointF(p.window->mapFromGlobal(global)), QPointF(global),
+                          Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(p.window, &event);
+      };
+      const auto placed = [&sent]() {
+        const QStringList& lines = sent.filter("mark-placed ");
+        return QJsonDocument::fromJson(lines.value(0).section('\t', 1).toUtf8()).object();
+      };
+      click(p.window->mapToGlobal(QPoint(-40, -40)));
+      const bool refused = placed().isEmpty() && reported.value(reported.size() - 1).contains("same window");
+      const QRect tool(p.tool->mapToGlobal(QPoint(0, 0)), p.tool->size());
+      click(tool.topLeft() + QPoint(tool.width() / 2, 0));
+      marker.cancel();
+      QToolTip::hideText();
+      const QJsonObject& mark = placed();
+      const QJsonArray& at = mark["at"].toArray();
+      p.window->move(windowHome);
+      settle();
+      verdict("marks: a number outside the window is refused", refused, reported.join(" / "));
+      verdict("marks: a number goes where the second click is, with the lowest free value",
+              "probeTool" == mark["widget"].toString() && 2 == mark["number"].toInt() &&
+                  qAbs(at.at(0).toDouble(-1) - 0.5) < 0.05 && 0.0 == at.at(1).toDouble(-1),
+              compact(mark));
+    }
+
+    // Other marks while a number waits for its place: it is dropped, its value may be taken now.
+    {
+      const QPoint windowHome = p.window->pos();
+      p.window->move(p.window->pos() + QGuiApplication::primaryScreen()->geometry().center() - atTool());
+      p.window->raise();
+      settle();
+      QStringList sent;
+      QStringList reported;
+      CShotMarker marker([&sent](const QString& line) { sent << line; },
+                         [&reported](const QString& line) { reported << line; }, nullptr);
+      marker.setShot(dialogShot);
+      marker.setMarker("number");
+      QCursor::setPos(atTool());
+      settle();
+      marker.markAtPointer("selftest/number");
+      marker.confirm();
+      marker.setMarks({});
+      const bool kept = !sent.contains("marking 0");
+      marker.setMarks({QJsonObject{{"root", "window"}, {"widget", "probeButton"}}});
+      const bool dropped = sent.contains("marking 0") && sent.filter("mark-placed ").isEmpty();
+      marker.cancel();
+      p.window->move(windowHome);
+      settle();
+      verdict("marks: a number being placed is dropped when the marks change, and only then", kept && dropped,
+              reported.join(" / "));
+    }
+
     // A widget scrolled out of view lies under the rectangle too, but is not framed.
     {
       QScrollArea scroll;
@@ -6040,11 +6311,76 @@ void checkMarks(CHarness& h) {
   const QList<std::tuple<QString, QJsonObject, QString>> refusedMarks = {
       {"an unknown color", {{"widget", leftName}, {"color", "green"}}, "unknown color"},
       {"a color on a disc", {{"widget", leftName}, {"shape", "disc"}, {"color", "yellow"}}, "only a frame"},
-      {"a group on a disc", {{"widget", leftName}, {"shape", "disc"}, {"group", QJsonArray{tabbed}}}, "a group"}};
+      {"a group on a disc", {{"widget", leftName}, {"shape", "disc"}, {"group", QJsonArray{tabbed}}}, "a group"},
+      {"a number mark without its number",
+       {{"widget", leftName}, {"shape", "number"}, {"at", QJsonArray{0.5, 0.5}}},
+       "no number"},
+      {"a number mark without its place", {{"widget", leftName}, {"shape", "number"}, {"number", 1}}, "where"},
+      {"a number on a frame", {{"widget", leftName}, {"shape", "frame"}, {"number", 1}}, "only the shape number"}};
   for (const auto& [what, mark, why] : refusedMarks) {
     QList<CShotMarks::mark_t> marks;
     const QString& problem = CShotMarks::parse(QJsonArray{mark}, marks);
     verdict(QString("marks: %1 is refused").arg(what), problem.contains(why), problem);
+  }
+
+  // A number: the lowest free one, centred where its mark says, not covered by a frame placed later.
+  {
+    const auto numbered = [](qint32 number) { return QJsonObject{{"number", number}}; };
+    const qint32 gap = CShotMarks::lowestFreeNumber({numbered(4), numbered(1), QJsonObject(), numbered(2)});
+    const qint32 first = CShotMarks::lowestFreeNumber({});
+    verdict("marks: the lowest free number is offered", 3 == gap && 1 == first,
+            QString("%1 beside 1, 2 and 4; %2 beside none").arg(gap).arg(first));
+
+    const QJsonObject target{{"root", "window"}, {"widget", "probeEdit"}};
+    QJsonObject number = target;
+    number["shape"] = "number";
+    number["number"] = 7;
+    number["at"] = QJsonArray{0.5, 0.0};
+    CShotMarks::placed_t placedNumber;
+    CShotMarks::placed_t placedFrame;
+    QString problem = CShotMarks::place(markOf(number), p.window, placedNumber);
+    problem += CShotMarks::place(markOf(target), p.window, placedFrame);
+    QImage image = CShotWriter::render(p.window, p.window->size());
+    QList<QRect> drawn;
+    if (problem.isEmpty()) {
+      problem = CShotMarks::paint(image, {placedNumber, placedFrame}, p.window, QRect(), &drawn);
+    }
+    const QRect area = placedNumber.area.translated(-p.window->mapToGlobal(QPoint(0, 0)));
+    const QPoint wanted(area.x() + area.width() / 2, area.y());
+    const QPoint off = drawn.value(0).center() - wanted;
+    // On the disc beside the digit, where the frame's edge runs.
+    const QColor disc = problem.isEmpty() ? image.pixelColor(wanted - QPoint(8, 6)) : QColor();
+    verdict("marks: a number is centred on its place and lies over a frame placed later",
+            problem.isEmpty() && off.manhattanLength() <= 2 && QColor(215, 0, 0) == disc,
+            problem.isEmpty() ? QString("%1,%2 off, disc %3").arg(off.x()).arg(off.y()).arg(disc.name()) : problem);
+  }
+
+  // At the image's edge a number moves inside, with its digit drawn.
+  {
+    CShotMarks::placed_t placed;
+    QString problem = CShotMarks::place(markOf({{"root", "window"},
+                                                {"widget", "probeEdit"},
+                                                {"shape", "number"},
+                                                {"number", 10},
+                                                {"at", QJsonArray{-5.0, 0.5}}}),
+                                        p.window, placed);
+    QImage image(p.window->size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::black);
+    QList<QRect> drawn;
+    if (problem.isEmpty()) {
+      problem = CShotMarks::paint(image, {placed}, p.window, QRect(), &drawn);
+    }
+    const QRect bounds = drawn.value(0);
+    // Only the digits are pure white on black; the outline is see-through.
+    qint32 white = 0;
+    for (qint32 y = bounds.top(); problem.isEmpty() && y <= bounds.bottom(); y++) {
+      for (qint32 x = bounds.left(); x <= bounds.right(); x++) {
+        white += (QColor(Qt::white) == image.pixelColor(x, y));
+      }
+    }
+    verdict("marks: a number past the image's edge moves inside, its digits drawn",
+            problem.isEmpty() && 0 == bounds.left() && white > 0,
+            problem.isEmpty() ? QString("left at %1, %2 white pixels").arg(bounds.left()).arg(white) : problem);
   }
 
   // A group's frame goes around all its widgets.
@@ -6221,6 +6557,7 @@ const QList<group_t>& allGroups() {
                                      {"map-pois", checkMapPois},
                                      {"scenario-twice", checkScenarioTwice},
                                      {"track-details", checkTrackDetails},
+                                     {"slow-map", checkSlowMap},
                                      {"render-all", checkRenderAll},
                                      {"replay-refuses", checkReplayRefuses},
                                      {"shoot-scenario", checkShootScenario},
