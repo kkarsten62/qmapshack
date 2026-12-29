@@ -50,7 +50,8 @@ Worst case, all wiki pages (96 pages, 630 images). `git gc`, then `git count-obj
 6. Concept pages, list by Oliver, more may follow; one goes on a ticket when work on it starts:
    - Done: the general idea behind the user interface (`user-interface.md`)
    - Done: how workspace and database work together (`workspace.md`)
-   - Next: how the canvas is drawn (maps, DEM, other elements), together with the order of maps and DEM and shadowing
+   - Done: which map is visible, the order of the maps (`map-stack.md`)
+   - Done: what elevation data does, the order of the DEMs (`elevation-data.md`)
 
    For non-technical users. Only the ideas needed to get along with QMapShack, and short: nobody reads a long page.
    The challenge is that the reader really learns the idea. English first; the other languages once Oliver has
