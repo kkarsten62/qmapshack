@@ -32,7 +32,7 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
      <property name="spacing">
-      <number>3</number>
+      <number>1</number>
      </property>
      <item>
       <widget class="QToolButton" name="toolEditDetails">
@@ -143,6 +143,13 @@
       </widget>
      </item>
      <item>
+      <widget class="Line" name="line_2">
+       <property name="orientation">
+        <enum>Qt::Vertical</enum>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QToolButton" name="toolEdit">
        <property name="toolTip">
         <string>Move route points.</string>
@@ -159,7 +166,7 @@
      <item>
       <widget class="QToolButton" name="toolReverse">
        <property name="toolTip">
-        <string>Reverse Route</string>
+        <string>Reverse route.</string>
        </property>
        <property name="text">
         <string>...</string>
@@ -171,9 +178,16 @@
       </widget>
      </item>
      <item>
+      <widget class="Line" name="line_3">
+       <property name="orientation">
+        <enum>Qt::Vertical</enum>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QToolButton" name="toolToTrack">
        <property name="toolTip">
-        <string>Convert route to track</string>
+        <string>Convert route to track.</string>
        </property>
        <property name="text">
         <string>...</string>
@@ -208,7 +222,7 @@
        </property>
        <property name="sizeHint" stdset="0">
         <size>
-         <width>40</width>
+         <width>0</width>
          <height>20</height>
         </size>
        </property>
@@ -216,7 +230,7 @@
      </item>
     </layout>
    </item>
-   <item>
+   <item alignment="Qt::AlignmentFlag::AlignLeft">
     <widget class="QLabel" name="label">
      <property name="text">
       <string>TextLabel</string>

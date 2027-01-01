@@ -100,6 +100,11 @@
         <translation>En movim.</translation>
     </message>
     <message>
+        <location filename="../gis/trk/CActivityTrk.cpp" line="296"/>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
         <location filename="../gis/trk/CActivityTrk.cpp" line="57"/>
         <source>Public Transport</source>
         <translation>Transporte Público</translation>
@@ -2882,6 +2887,11 @@ Se pueden modificar ambos parámetros para personalizar el comportamiento. Para 
         <source>Changed route points.</source>
         <translation>Puntos de ruta modificados.</translation>
     </message>
+    <message>
+        <location filename="../gis/rte/CGisItemRte.cpp" line="426"/>
+        <source>Routed %1 with %2</source>
+        <translation>Enrutado %1 con %2</translation>
+    </message>
 </context>
 <context>
     <name>CGisItemTrk</name>
@@ -3087,6 +3097,16 @@ Se pueden modificar ambos parámetros para personalizar el comportamiento. Para 
         <location filename="../gis/trk/CGisItemTrk.cpp" line="607"/>
         <source>%1 of %2</source>
         <translation>%1 de %2</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CGisItemTrk.cpp" line="438"/>
+        <source>moving, %1</source>
+        <translation>en movim., %1</translation>
+    </message>
+    <message>
+        <location filename="../gis/trk/CGisItemTrk.cpp" line="462"/>
+        <source>Points: %1</source>
+        <translation>Puntos: %1</translation>
     </message>
     <message>
         <location filename="../gis/trk/CGisItemTrk.cpp" line="611"/>
@@ -3743,6 +3763,21 @@ Se pueden modificar ambos parámetros para personalizar el comportamiento. Para 
         <location filename="../gis/wpt/CGisItemWpt.cpp" line="1211"/>
         <source>not available</source>
         <translation>No disponible</translation>
+    </message>
+    <message>
+        <location filename="../gis/wpt/CGisItemWpt.cpp" line="404"/>
+        <source>elevation</source>
+        <translation>altitud</translation>
+    </message>
+    <message>
+        <location filename="../gis/wpt/CGisItemWpt.cpp" line="408"/>
+        <source>proximity</source>
+        <translation>proximidad</translation>
+    </message>
+    <message>
+        <location filename="../gis/wpt/CGisItemWpt.cpp" line="422"/>
+        <source>Log geocache</source>
+        <translation>Registrar el geocaché</translation>
     </message>
 </context>
 <context>
@@ -7342,7 +7377,7 @@ no es una definición de un sistema de coordenadas válido:
     <message>
         <location filename="../gis/rte/router/CRouterBRouter.cpp" line="479"/>
         <source>&lt;br/&gt;Calculation time: %1s</source>
-        <translation>Tiempo empleado en el cálculo: %1s</translation>
+        <translation>&lt;br/&gt;Tiempo empleado en el cálculo: %1s</translation>
     </message>
     <message>
         <location filename="../gis/rte/router/CRouterBRouter.cpp" line="521"/>
@@ -20576,13 +20611,13 @@ Esto se conoce como resolver el Problema del Viajante, sin embargo aquí se mant
     </message>
     <message>
         <location filename="../gis/rte/IScrOptRte.ui" line="162"/>
-        <source>Reverse Route</source>
-        <translation>Invertir Ruta</translation>
+        <source>Reverse route.</source>
+        <translation>Invertir Ruta.</translation>
     </message>
     <message>
         <location filename="../gis/rte/IScrOptRte.ui" line="176"/>
-        <source>Convert route to track</source>
-        <translation>Convertir ruta en track</translation>
+        <source>Convert route to track.</source>
+        <translation>Convertir ruta en track.</translation>
     </message>
     <message>
         <location filename="../gis/rte/IScrOptRte.ui" line="190"/>
@@ -20819,8 +20854,8 @@ Esto se conoce como resolver el Problema del Viajante, sin embargo aquí se mant
     </message>
     <message>
         <location filename="../gis/trk/IScrOptTrk.ui" line="40"/>
-        <source>View details and edit properties of track.</source>
-        <translation>Ver detalles y editar las propiedades del track.</translation>
+        <source>View details and edit.</source>
+        <translation>Ver detalles y editar.</translation>
     </message>
     <message>
         <location filename="../gis/trk/IScrOptTrk.ui" line="43"/>

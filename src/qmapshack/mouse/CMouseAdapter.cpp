@@ -105,6 +105,8 @@ void CMouseAdapter::wheelEvent(QWheelEvent* e) {
   }
 }
 
+void CMouseAdapter::wheelZoomed() { delegate->wheelZoomed(); }
+
 void CMouseAdapter::keyPressEvent(QKeyEvent* e) {
   switch (e->key()) {
     case Qt::Key_Escape: {
@@ -152,13 +154,7 @@ void CMouseAdapter::setDelegate(IMouse* delegate) {
   }
   this->delegate = delegate;
 
-  if (canvas->underMouse()) {
-    const QString& src = QString("CMouseAdapter::setDelegate(%1)").arg(delegate->metaObject()->className());
-    CCanvas::restoreOverrideCursor(src);
-    CCanvas::setOverrideCursor(*delegate, src);
-  }
+  canvas->setCursor(*delegate);
 }
-
-CMouseAdapter::operator const QCursor&() const { return *delegate; }
 
 void CMouseAdapter::slotLongPressTimeout() { delegate->longPress(lastPos); }

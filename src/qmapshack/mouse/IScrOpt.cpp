@@ -22,18 +22,41 @@
 
 #include "CMainWindow.h"
 #include "gis/CGisWorkspace.h"
+#include "helpers/CDraw.h"
 #include "mouse/IMouse.h"
 
 IScrOpt::IScrOpt(IMouse* mouse) : QWidget(mouse == nullptr ? nullptr : mouse->getCanvas()), mouse(mouse) {
   setAttribute(Qt::WA_DeleteOnClose);
   setFocusPolicy(Qt::WheelFocus);
+  // else it shows the one of the map
+  setCursor(Qt::ArrowCursor);
 }
 
-IScrOpt::~IScrOpt() {
-  if (hasFocus() && !mouse.isNull()) {
-    CCanvas::setOverrideCursor(*mouse, "IScrOpt::~IScrOpt");
+IScrOpt::~IScrOpt() { CGisWorkspace::self().slotWksItemSelectionReset(); }
+
+void IScrOpt::draw(QPainter& p) {
+  if (isVisible()) {
+    CDraw::sheet(p, geometry());
   }
-  CGisWorkspace::self().slotWksItemSelectionReset();
+}
+
+bool IScrOpt::event(QEvent* e) {
+  // adjustSize() polishes before it takes the size
+  if (e->type() == QEvent::Polish) {
+    const QList<QToolButton*>& buttons = findChildren<QToolButton*>();
+    for (QToolButton* button : buttons) {
+      button->setAutoRaise(true);
+    }
+  }
+  return QWidget::event(e);
+}
+
+void IScrOpt::paintEvent(QPaintEvent* /*e*/) {
+  QPainter p(this);
+  USE_ANTI_ALIASING(p, true);
+  p.setPen(Qt::NoPen);
+  p.setBrush(CDraw::bubbleBackground());
+  p.drawRoundedRect(rect(), RECT_RADIUS, RECT_RADIUS);
 }
 
 void IScrOpt::moveTo(const QPoint& anchor) {
@@ -53,20 +76,6 @@ void IScrOpt::moveTo(const QPoint& anchor) {
   pt.ry() = qMin(ymax, pt.y());
 
   move(pt);
-}
-
-void IScrOpt::mouseMove(const QPoint& pos) { mousePos = pos; }
-
-void IScrOpt::enterEvent(QEnterEvent* e) {
-  QWidget::enterEvent(e);
-  CCanvas::restoreOverrideCursor("IScrOpt::enterEvent");
-}
-
-void IScrOpt::leaveEvent(QEvent* e) {
-  QWidget::leaveEvent(e);
-  if (!mouse.isNull()) {
-    CCanvas::setOverrideCursor(*mouse, "IScrOpt::leaveEvent");
-  }
 }
 
 void IScrOpt::slotLinkActivated(const QString& link) {

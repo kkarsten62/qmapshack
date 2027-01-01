@@ -44,6 +44,8 @@ class IMouse : public QObject {
   virtual void doubleClicked(const QPoint& pos) {}
   virtual void dragFinished(const QPoint& pos) {}
   virtual void scaleChanged() {}
+  /// not scaleChanged(), as that aborts steps of the line editors
+  virtual void wheelZoomed() {}
   virtual void abortStep() {}
   virtual void unfocus() {}
 
@@ -65,6 +67,12 @@ class IMouse : public QObject {
   CCanvas* getCanvas() const { return canvas; }
 
   void startMouseMove(const QPoint& pos);
+
+  /**
+     @brief Show a pointing hand on the map instead of the cursor of this mouse function.
+     @param yes  true while the mouse is over something to click
+   */
+  void showHand(bool yes);
 
  protected:
   /// the functions mouse icon

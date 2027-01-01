@@ -367,33 +367,57 @@ QString CGisItemWpt::getInfo(quint32 feature) const {
       str += cmt.left(297) + "...";
     }
   }
-  if (feature & eFeatureShowDateTime) {
-    if (wpt.time.isValid()) {
-      if (str.size() > initialSize) {
-        str += "<br/>\n";
-      }
-      str += tr("Created: %1")
-                 .arg(IUnit::datetime2string(wpt.time, IUnit::eTimeFormatLong,
-                                             QPointF(wpt.lon * DEG_TO_RAD, wpt.lat * DEG_TO_RAD)));
-    }
-  }
-
-  if ((feature & eFeatureShowLinks) && !wpt.links.isEmpty()) {
-    for (const link_t& link : wpt.links) {
-      if (link.type.isEmpty() || (link.type == "text/html")) {
-        str += "<br/>\n";
-        str += QString("<a href='%1'>%2</a>").arg(link.uri.toString(), link.text);
-      }
-    }
-    // Add logging link separately, since the link to the geocache site is extracted from the gpx file.
-    if (geocache.hasData && geocache.service == eGcCom) {
-      str += " <a href='https://www.geocaching.com/play/geocache/" + wpt.name + "/log'>Log Geocache</a>";
-    }
-  }
-
   str += getRatingKeywordInfo();
 
   return str + "</div>";
+}
+
+QString CGisItemWpt::getInfoRadius() const {
+  if (proximity == NOFLOAT) {
+    return QString();
+  }
+  QString val, unit;
+  IUnit::self().meter2distance(proximity, val, unit);
+  return getCardFigure(val + unit, tr("proximity"));
+}
+
+QString CGisItemWpt::getInfoCard() const {
+  QString val, unit;
+  QStringList figures;
+  if (wpt.ele != NOINT) {
+    IUnit::self().meter2elevation(wpt.ele, val, unit);
+    figures << getCardFigure(val + unit, tr("elevation"));
+  }
+  if (proximity != NOFLOAT) {
+    figures << getInfoRadius();
+  }
+  QString str = getCardHead(getIcon()) + getCardFigures(figures);
+  if (!geocache.hasData) {
+    return str + getCardText() + getCardFoot({});
+  }
+
+  str += QString("<div>%1 (%2, D %3, T %4)</div>")
+             .arg(cutLongWords(geocache.name).toHtmlEscaped(), geocache.container.toHtmlEscaped(),
+                  QString::number(geocache.difficulty, 'f', 1), QString::number(geocache.terrain, 'f', 1));
+  // the description of a geocache repeats the line above
+  str += getCardText(false);
+  if (geocache.service == eGcCom) {
+    str += QString("<div><a href='https://www.geocaching.com/play/geocache/%1/log'>%2</a></div>")
+               .arg(wpt.name.toHtmlEscaped(), tr("Log geocache"));
+  }
+
+  QStringList foot;
+  const QPointF& pos = getPosition() * DEG_TO_RAD;
+  const QDateTime& lastFound = geocache.getLastFound();
+  if (lastFound.isValid()) {
+    foot << tr("Last found: %1").arg(IUnit::datetime2string(lastFound, IUnit::eTimeFormatShortPlusSecs, pos));
+  }
+  const IGisProject* project = getParentProject();
+  if (project != nullptr && project->getTime().isValid()) {
+    foot << tr("Project created: %1")
+                .arg(IUnit::datetime2string(project->getTime(), IUnit::eTimeFormatShortPlusSecs, pos));
+  }
+  return str + getCardFoot(foot);
 }
 
 IScrOpt* CGisItemWpt::getScreenOptions(const QPoint& origin, IMouse* mouse) {
@@ -807,7 +831,6 @@ void CGisItemWpt::mouseMove(const QPointF& pos) {
   }
 
   if (mouseIsOverBubble) {
-    processMouseOverBubble(pos.toPoint());
     if (!rectBubble.contains(pos.toPoint())) {
       doBubbleMove = doBubbleSize = false;
       canvas->resetMouse();
@@ -884,18 +907,8 @@ const searchValue_t CGisItemWpt::getValueByKeyword(searchProperty_e keyword) {
   return searchValue_t();
 }
 
-void CGisItemWpt::processMouseOverBubble(const QPoint& pos) {
-  if (rectBubbleMove.contains(pos) || rectBubbleEdit.contains(pos) || rectBubbleSize.contains(pos)) {
-    if (!doSpecialCursor) {
-      CCanvas::setOverrideCursor(Qt::PointingHandCursor, "processMouseOverBubble");
-      doSpecialCursor = true;
-    }
-  } else {
-    if (doSpecialCursor) {
-      CCanvas::restoreOverrideCursor("processMouseOverBubble");
-      doSpecialCursor = false;
-    }
-  }
+bool CGisItemWpt::isOnBubbleHandle(const QPoint& pos) const {
+  return rectBubbleMove.contains(pos) || rectBubbleEdit.contains(pos) || rectBubbleSize.contains(pos);
 }
 
 void CGisItemWpt::detBoundingRect() {

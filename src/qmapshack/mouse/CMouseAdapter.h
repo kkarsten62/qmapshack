@@ -51,6 +51,7 @@ class CMouseAdapter : public QObject {
   void mouseReleaseEvent(QMouseEvent* e);
   void mouseDoubleClickEvent(QMouseEvent* e);
   void wheelEvent(QWheelEvent* e);
+  void wheelZoomed();
   void keyPressEvent(QKeyEvent* e);
   void pinchGestureEvent(QPinchGesture* e);
   void afterMouseLostEvent(QMouseEvent* e);
@@ -60,8 +61,6 @@ class CMouseAdapter : public QObject {
   void setDelegate(IMouse* delegate);
 
   QPoint getPoint() { return lastPos; }
-
-  operator const QCursor&() const;
 
   const static int clickTimeout = 400;
   const static int longButtonPressTimeout = 800;

@@ -514,7 +514,31 @@ class IGisItem : public IWksItem {
   void removeKeywords(const QSet<QString>& otherKeywords);
   const QString getRatingKeywordInfo() const;
 
+  /** @return A time span for a card */
+  static QString getCardTime(quint32 seconds, bool showSeconds);
+
  protected:
+  /**
+     @brief The parts every item's card has in common, as rich text. A part without content is empty.
+     @param icon    Icon left of the name, can be a null icon
+     @param figure  A single key figure to stand beside the name, several need getCardFigures()
+     @return Icon, name, rating and key figure
+   */
+  QString getCardHead(const QIcon& icon, const QString& figure = QString()) const;
+  /**
+     @brief Cut long words, they can not wrap and would widen the card
+     @return @p text, scripts that wrap without blanks, e.g. Japanese, are not cut
+   */
+  static QString cutLongWords(const QString& text);
+  /** @return Description, comment and links, long texts are shortened */
+  QString getCardText(bool showDescription = true) const;
+  /** @return The small last line: @p parts and the keywords */
+  QString getCardFoot(QStringList parts) const;
+  /** @return The key figures in one line, slightly larger than the text. A table, CDraw::card() never breaks it. */
+  static QString getCardFigures(const QStringList& figures);
+  /** @return A key figure: @p value in bold, @p label small behind it */
+  static QString getCardFigure(const QString& value, const QString& label = QString());
+
   /**
      @brief West and east [°] of the longitude range a line covers, each point within ±180° of its predecessor as drawn
      @note  West is within ±180°, east may pass 180°; a line covering 360° or more gives -180° and 180°

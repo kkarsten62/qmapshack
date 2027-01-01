@@ -31,6 +31,9 @@ class QMouseEvent;
 
 class IScrOpt : public QWidget {
  public:
+  /** @brief Distance of a toolbar to the canvas' edge, room for the shadow. */
+  static constexpr qint32 kMargin = 5;
+
   IScrOpt(IMouse* mouse);
   virtual ~IScrOpt();
 
@@ -38,8 +41,8 @@ class IScrOpt : public QWidget {
 
   const QPoint& getOrigin() const { return origin; }
 
-  virtual void draw(QPainter& p) = 0;
-  virtual void mouseMove(const QPoint& pos);
+  /** @brief Draw the sheet below the option. A bubble draws one with a pointer instead. */
+  virtual void draw(QPainter& p);
 
   bool isNotLocked() const { return semaphore.available(); }
 
@@ -47,8 +50,10 @@ class IScrOpt : public QWidget {
   void slotLinkActivated(const QString& link);
 
  protected:
-  void enterEvent(QEnterEvent* e) override;
-  void leaveEvent(QEvent* e) override;
+  bool event(QEvent* e) override;
+  /** @brief Covers what other widgets of the canvas show below the option, draw() is below all of them. */
+  void paintEvent(QPaintEvent* e) override;
+
   // block mouse actions to hit the canvas
   void mousePressEvent(QMouseEvent* e) override { e->accept(); }
   // block mouse actions to hit the canvas
@@ -57,7 +62,6 @@ class IScrOpt : public QWidget {
   void moveTo(const QPoint& anchor);
 
   QPoint origin;
-  QPoint mousePos;
 
   QPointer<IMouse> mouse;
 

@@ -40,6 +40,7 @@
 #include "gis/wpt/CGisItemWpt.h"
 #include "helpers/CClock.h"
 #include "misc.h"
+#include "svgticon/CSvgtIcon.h"
 #include "units/IUnit.h"
 
 QRecursiveMutex IGisItem::mutexItems;
@@ -926,4 +927,90 @@ const QString IGisItem::getRatingKeywordInfo() const {
     str += tr("Keywords: ") + QStringList(getKeywordsSorted()).join(", ");
   }
   return str;
+}
+
+QString IGisItem::cutLongWords(const QString& text) {
+  static const QRegularExpression reLongWord("([!-\\x{04FF}]{40})[!-\\x{04FF}]+");
+  return QString(text).replace(reLongWord, QString("\\1") + QChar(0x2026));
+}
+
+QString IGisItem::getCardHead(const QIcon& icon, const QString& figure) const {
+  QString str = "<div>";
+  if (!icon.isNull()) {
+    str += QString("<img width=16 height=16 style='vertical-align:middle' src='%1'/>&nbsp;")
+               .arg(CSvgtIcon::htmlImageSrc(icon));
+  }
+  str += "<b>" + cutLongWords(getName()).toHtmlEscaped() + "</b>";
+
+  if (const qint32 stars = qRound(getRating()); stars > 0) {
+    str += "&nbsp;&nbsp;";
+    for (qint32 i = 1; i <= 5; i++) {
+      const QString& path = i <= stars ? "://icons/RatingStar.svgt" : "://icons/RatingStarEmpty.svgt";
+      str += QString("<img width=12 height=12 src='%1'/>").arg(CSvgtIcon::htmlImageSrc(path, 12));
+    }
+  }
+  if (!figure.isEmpty()) {
+    str += "&nbsp;&nbsp; " + figure;
+  }
+  return str + "</div>";
+}
+
+QString IGisItem::getCardText(bool showDescription) const {
+  constexpr qint32 kMaxLength = 200;
+  const auto toLine = [](const QString& html) {
+    const QString& text = cutLongWords(removeHtml(html).simplified());
+    if (text.size() <= kMaxLength) {
+      return text;
+    }
+    // at the last blank, a text without one is cut anywhere
+    const qint32 end = text.lastIndexOf(' ', kMaxLength - 1);
+    return text.left(end > 0 ? end : kMaxLength - 1) + QChar(0x2026);
+  };
+
+  QString str;
+  const QString& desc = toLine(getDescription());
+  if (showDescription && !desc.isEmpty()) {
+    str += "<div>" + desc.toHtmlEscaped() + "</div>";
+  }
+  const QString& cmt = toLine(getComment());
+  if (!cmt.isEmpty() && cmt != desc) {
+    str += "<div>" + cmt.toHtmlEscaped() + "</div>";
+  }
+  for (const link_t& link : getLinks()) {
+    if (link.type.isEmpty() || (link.type == "text/html")) {
+      const QString& uri = link.uri.toString();
+      str += QString("<div><a href='%1'>%2</a></div>")
+                 .arg(uri.toHtmlEscaped(), toLine(link.text.isEmpty() ? uri : link.text).toHtmlEscaped());
+    }
+  }
+  return str;
+}
+
+QString IGisItem::getCardFoot(QStringList parts) const {
+  const QStringList& keywords = getKeywordsSorted();
+  if (!keywords.isEmpty()) {
+    parts << tr("Keywords: ") + cutLongWords(keywords.join(", ")).toHtmlEscaped();
+  }
+  return parts.isEmpty() ? QString()
+                         : "<div><small>" + parts.join(QString(" %1 ").arg(QChar(0x00B7))) + "</small></div>";
+}
+
+QString IGisItem::getCardFigures(const QStringList& figures) {
+  return figures.isEmpty() ? QString()
+                           : "<table cellspacing='0' cellpadding='0'><tr><td>" + figures.join("&nbsp;&nbsp;&nbsp;") +
+                                 "</td></tr></table>";
+}
+
+QString IGisItem::getCardFigure(const QString& value, const QString& label) {
+  const QString& str = "<big><b>" + value + "</b></big>";
+  return label.isEmpty() ? str : str + "&nbsp;<small>" + label + "</small>";
+}
+
+QString IGisItem::getCardTime(quint32 seconds, bool showSeconds) {
+  QString val, unit;
+  IUnit::self().seconds2time(seconds, val, unit);
+  if (!showSeconds && (seconds != 0)) {
+    val.chop(3);
+  }
+  return val + unit;
 }
