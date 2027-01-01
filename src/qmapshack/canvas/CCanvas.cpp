@@ -24,6 +24,8 @@
 #include "CMainWindow.h"
 #include "canvas/CCanvasSetup.h"
 #include "canvas/CMapInfoBox.h"
+#include "canvas/CPanelLabel.h"
+#include "canvas/CPanelMover.h"
 #include "dem/CDemDraw.h"
 #include "dem/CDemVRT.h"
 #include "gis/CGisDraw.h"
@@ -37,7 +39,6 @@
 #include "helpers/CDraw.h"
 #include "helpers/CSettings.h"
 #include "helpers/CVrtAdvisoryDialog.h"
-#include "helpers/CWptIconManager.h"
 #include "map/CMapDraw.h"
 #include "map/CMapVRT.h"
 #include "mouse/CMouseAdapter.h"
@@ -57,6 +58,7 @@
 #include "poi/CPoiDraw.h"
 #include "poi/IPoiItem.h"
 #include "realtime/CRtDraw.h"
+#include "svgticon/CSvgtIcon.h"
 #include "theme/CUiTheme.h"
 #include "units/IUnit.h"
 #include "widgets/CColorLegend.h"
@@ -185,13 +187,13 @@ CCanvas::CCanvas(QWidget* parent, const QString& storedKey) : QWidget(parent) {
   textStatusMessages->setMinimumWidth(300);
   textStatusMessages->hide();
 
-  labelTrackStatistic = new QLabel(this);
-  labelTrackStatistic->setAutoFillBackground(true);
+  labelTrackStatistic = new CPanelLabel(this);
   labelTrackStatistic->hide();
+  moverTrackStatistic = createPanelMover(*labelTrackStatistic, "trackSummary", CPanelLabel::kShadow);
 
-  labelTrackInfo = new QLabel(this);
-  labelTrackInfo->setAutoFillBackground(true);
+  labelTrackInfo = new CPanelLabel(this);
   labelTrackInfo->hide();
+  moverTrackInfo = createPanelMover(*labelTrackInfo, "trackInfoTable", CPanelLabel::kShadow);
 
   mapInfoBox = new CMapInfoBox(this);
 
@@ -571,8 +573,8 @@ void CCanvas::resizeEvent(QResizeEvent* e) {
 
   textStatusMessages->move(X_OFF_STATUS, Y_OFF_STATUS);
 
-  slotUpdateTrackInfo(false);
   setSizeTrackProfile();
+  slotUpdateTrackInfo(false);
 
   QSize s = e->size() - QSize(50, 50);
   labelHelp->move(25, 25);
@@ -631,7 +633,6 @@ void CCanvas::paintEvent(QPaintEvent*) {
   mouse->draw(p, needsRedraw, rect());
 
   drawStatusMessages(p);
-  drawTrackStatistic(p);
 
   p.end();
   needsRedraw = eRedrawNone;
@@ -786,14 +787,6 @@ void CCanvas::drawStatusMessages(QPainter& p) {
   }
 }
 
-void CCanvas::drawTrackStatistic(QPainter& p) {
-  for (const QLabel* label : {labelTrackStatistic, labelTrackInfo}) {
-    if (label->isVisible()) {
-      CDraw::sheet(p, label->geometry().adjusted(-5, -5, 5, 5));
-    }
-  }
-}
-
 void CCanvas::drawScale(QPainter& p, QRectF drawRect) {
   if (!CMainWindow::self().isScaleVisible()) {
     return;
@@ -919,6 +912,11 @@ void CCanvas::slotShowMapOverviewAdvisory(QPointer<CMapVRT> source) {
 }
 
 void CCanvas::slotCheckTrackOnFocus() {
+  if (QApplication::activePopupWidget() != nullptr) {
+    // it might be the menu of a panel deleted below, the timer tries again
+    return;
+  }
+
   const IGisItem::key_t& key = CGisItemTrk::getKeyUserFocus();
 
   // any changes?
@@ -970,24 +968,47 @@ void CCanvas::slotCheckTrackOnFocus() {
       plotTrackProfile->setWindowTitle(trk2->getNameEx());
       plotTrackProfile->installEventFilter(this);
     } else {
-      connect(plotTrackProfile, &CPlotWidget::sigClicked, plotTrackProfile, [key]() {
+      const auto editTrk = [key]() {
         CGisItemTrk* trk = dynamic_cast<CGisItemTrk*>(CGisWorkspace::self().getItemByKey(key));
         if ((trk != nullptr) && !trk->isOnDevice()) {
           trk->edit();
         }
-      });
+      };
+      CPlotWidget* plot = plotTrackProfile;
+      moverTrackProfile = createPanelMover(*plot, "trackProfile");
+      moverTrackProfile->setContentArea(
+          [plot](const QPoint& pos) { return plot->getGraphArea().contains(pos); },
+          [plot]() { return plot->isZoomed(); },
+          tr("Click to edit the track. Zoom with the wheel, drag to shift the zoomed graph.\n"
+             "Drag the title to move the panel."));
+      plot->getMenu()->addSeparator();
+      plot->getMenu()->addAction(moverTrackProfile->getActionDefaultPosition());
+      connect(plot, &CPlotWidget::sigClicked, plot, editTrk);
     }
     setSizeTrackProfile();
     // track profile visibility is set in slotUpdateTrackInfo()
 
     colorLegend = new CColorLegend(this, trk2);
-    colorLegend->move(20, 20);
+    moverColorLegend = createPanelMover(*colorLegend, "colorLegend");
 
     // finally store the new key as track on focus
     keyTrackOnFocus = key;
 
     slotUpdateTrackInfo(false);
     update();
+  }
+}
+
+CPanelMover* CCanvas::createPanelMover(QWidget& panel, const QString& key, qint32 shadow) {
+  CPanelMover* mover = new CPanelMover(panel, key, shadow);
+  connect(mover, &CPanelMover::sigPlaceChanged, this, &CCanvas::updatePanels);
+  return mover;
+}
+
+void CCanvas::updatePanels() {
+  const QList<CCanvas*>& canvases = CMainWindow::self().findChildren<CCanvas*>();
+  for (CCanvas* canvas : canvases) {
+    canvas->slotUpdateTrackInfo(false);
   }
 }
 
@@ -1017,8 +1038,8 @@ void CCanvas::slotUpdateTrackInfo(bool updateVisuals) {
   if (trackStatisticIsVisible) {
     CDraw::card(*labelTrackStatistic, card);
 
-    labelTrackStatistic->move(rect().width() - labelTrackStatistic->width() - 20,
-                              rect().height() - labelTrackStatistic->height() - 60);
+    moverTrackStatistic->place(
+        {width() - labelTrackStatistic->width() - 10, height() - labelTrackStatistic->height() - 50});
     labelTrackStatistic->show();
   } else {
     labelTrackStatistic->clear();
@@ -1034,23 +1055,37 @@ void CCanvas::slotUpdateTrackInfo(bool updateVisuals) {
       if (trkpt.isHidden() || trkpt.desc.isEmpty()) {
         continue;
       }
-      text += "<tr><td><img src=" + CWptIconManager::self().getNumberedBullet(cnt++) + "/></td><td>" + trkpt.desc +
-              "</td></tr>";
+      const QPixmap& number = CDraw::number(cnt++, Qt::black);
+      const qint32 size = qRound(number.deviceIndependentSize().width());
+      text += QString("<tr><td><img width=%1 height=%1 src='%2'/></td><td>")
+                  .arg(size)
+                  .arg(CSvgtIcon::htmlImageSrc(QIcon(number), size)) +
+              trkpt.desc + "</td></tr>";
     }
     text += "</table>";
 
     labelTrackInfo->setText(text);
     labelTrackInfo->adjustSize();
 
-    const int x = rect().width() - labelTrackInfo->width() - 20;
-    const int y = rect().height() - (trackStatisticIsVisible ? labelTrackStatistic->height() + 20 : 0) -
-                  labelTrackInfo->height() - 60;
+    const int x = rect().width() - labelTrackInfo->width() - 10;
+    // above the summary, unless the user has moved that one away
+    const bool isStacked = trackStatisticIsVisible && (!moverTrackStatistic->hasUserPlace() ||
+                                                       moverTrackStatistic->isFollowing(*moverTrackInfo, Qt::Vertical));
+    const int y = rect().height() - (isStacked ? labelTrackStatistic->height() : 0) - labelTrackInfo->height() - 50;
 
-    labelTrackInfo->move(x, y);
+    moverTrackInfo->place({x, y});
     labelTrackInfo->setVisible(cnt > 1);
   } else {
     labelTrackInfo->clear();
     labelTrackInfo->hide();
+  }
+
+  if (moverColorLegend != nullptr) {
+    moverColorLegend->place({20, 20});
+  }
+
+  if (moverTrackProfile != nullptr) {
+    moverTrackProfile->place({20, height() - plotTrackProfile->height() - 20});
   }
 
   if (isVisible() && (plotTrackProfile != nullptr)) {
@@ -1259,8 +1294,8 @@ void CCanvas::setSizeTrackProfile() {
     cfg.endGroup();  // Profile
     cfg.endGroup();  // Canvas
   } else {
+    // placed in slotUpdateTrackInfo()
     plotTrackProfile->resize(getTrackProfileSize(height()));
-    plotTrackProfile->move(20, height() - plotTrackProfile->height() - 20);
   }
 }
 

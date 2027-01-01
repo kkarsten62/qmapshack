@@ -260,7 +260,8 @@ void CDraw::card(QLabel& label, const QString& html) {
   for (QTextFrame* frame : frames) {
     widthMax = qMax(widthMax, doc.documentLayout()->frameBoundingRect(frame).width());
   }
-  const qint32 width = qCeil(widthMax) + 1;
+  const QMargins& margins = label.contentsMargins();
+  const qint32 width = qCeil(widthMax) + 1 + margins.left() + margins.right();
 
   // heightForWidth() is never less than the minimum height, which is the one of the last card
   label.setMinimumSize(0, 0);
@@ -368,15 +369,18 @@ QPixmap CDraw::number(int num, const QColor& color) {
   const int pointSize = f.pointSize();
   const int size = (pointSize + (f.bold() ? 3 : 2)) * 2;
 
-  QPixmap pixmap(size, size);
+  const qreal dpr = qApp->devicePixelRatio();
+  const qint32 sizePx = qRound(size * dpr);
+  QPixmap pixmap(sizePx, sizePx);
+  pixmap.setDevicePixelRatio(dpr);
   pixmap.fill(Qt::transparent);
   QPainter p(&pixmap);
 
   p.setFont(f);
   USE_ANTI_ALIASING(p, true);
-  p.translate(1, 1);
 
-  CDraw::number(num, size, p, {(size - 2) / 2.0, (size - 2) / 2.0}, color);
+  // one less: the outline needs half a pixel on each side
+  CDraw::number(num, size - 1, p, {size / 2.0, size / 2.0}, color);
 
   return pixmap;
 }

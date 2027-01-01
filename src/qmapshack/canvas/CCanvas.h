@@ -54,6 +54,7 @@ class QMovie;
 class QLabel;
 class QTextBrowser;
 class CMapInfoBox;
+class CPanelMover;
 class CPlotWidget;
 struct SGisLine;
 struct IPoiItem;
@@ -126,6 +127,8 @@ class CCanvas : public QWidget {
   };
 
   static void triggerCompleteUpdate(CCanvas::redraw_e flags);
+  /** @brief Place the panels of the track in all views again */
+  static void updatePanels();
 
   void abortMouse();
   void resetMouse();
@@ -300,7 +303,6 @@ class CCanvas : public QWidget {
 
   static QString generateKey(int count);
   void drawStatusMessages(QPainter& p);
-  void drawTrackStatistic(QPainter& p);
   void drawScale(QPainter& p, QRectF drawRect);
   void drawScale(QPainter& p)  // Default use, drawRect is introduced for correct printing
   {
@@ -382,6 +384,7 @@ class CCanvas : public QWidget {
   QLabel* poiLoadIndicator;
 
   QPointer<CColorLegend> colorLegend;
+  QPointer<CPanelMover> moverColorLegend;
 
   /// current accumulated angleDelta, used/required for zooming on trackpads
   int zoomAngleDelta = 0;
@@ -392,18 +395,25 @@ class CCanvas : public QWidget {
   IGisItem::key_t keyTrackOnFocus;
   /// the track profile plot
   QPointer<CPlotWidget> plotTrackProfile;
+  /** null if the profile is a window */
+  QPointer<CPanelMover> moverTrackProfile;
   /** deletes the profile when the track deletes its controller */
   QMetaObject::Connection profileGone;
   /// a label with a track
   QLabel* labelTrackStatistic;
+  CPanelMover* moverTrackStatistic;
 
   QLabel* labelTrackInfo;
+  CPanelMover* moverTrackInfo;
 
   /** @brief A status panel entry. The role stays unresolved so the panel can be re-rendered. */
   struct status_message_t {
     QString msg;
     std::optional<CUiTheme::Role> role;
   };
+
+  /** @brief Make a panel movable, all views follow */
+  CPanelMover* createPanelMover(QWidget& panel, const QString& key, qint32 shadow = 0);
 
   void setStatus(const QString& key, const QString& msg, std::optional<CUiTheme::Role> role);
   void renderStatusMessages();
