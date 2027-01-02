@@ -1,5 +1,6 @@
 V1.XX.X
 [QMS-1499] Mouse cursors: no wait cursor over dialogs, no wrong cursor left behind by the map
+[QMS-1517] Enhance geocoordinates formatting
 [QMS-1535] Fix: Workspace loses items if QMapShack is closed while projects are still loading
 [QMS-1537] Faster loading of projects with large tracks and no waypoints near them
 [QMS-1539] Track point bubble: easier to read and kept inside the map
@@ -11,6 +12,8 @@ V1.XX.X
 [QMS-1549] Bubbles for a track range and a waypoint's circle: key figures at a glance
 [QMS-1550] Several items at the clicked point: choose from a list
 [QMS-1556] Track panels on the map: move them with the mouse, they snap to each other
+[QMS-1559] Min./max. labels of tracks: same look as the bubbles
+[QMS-1560] Fix: Menu of a track or waypoint bubble leaves parts of the bubble on the map
 
 V1.24.0
 [QMS-1166] Allow configuring custom keyboard shortcuts (part 2)
